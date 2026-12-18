@@ -1,0 +1,125 @@
+# =============================================================================
+# AI Video Studio — .gitignore
+# Public repository protection: NEVER commit secrets, credentials, personal
+# recordings, uploaded/generated media, model weights, databases, or caches.
+# =============================================================================
+
+# --- Environment & Secrets ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*secret*.json
+*credential*.json
+*credentials*.json
+*client_secret*.json
+*service_account*.json
+*token*.json
+.secrets/
+secrets/
+
+# --- Cookies & Browser/Platform Sessions ---
+*cookie*
+*cookies*
+*.session
+sessions/
+
+# --- Video & Audio Media (Uploaded, Personal Recordings, Generated) ---
+*.mp4
+*.mov
+*.mkv
+*.avi
+*.webm
+*.wmv
+*.flv
+*.m4v
+*.mts
+*.mpeg
+*.mpg
+*.wav
+*.mp3
+*.m4a
+*.flac
+*.aac
+*.ogg
+*.opus
+*.wma
+*.psd
+*.aep
+*.prproj
+media-sources/
+recordings/
+renders/
+exports/
+
+# --- AI Model Weights & Caches ---
+models/
+*.onnx
+*.onnx.json
+*.bin
+*.pt
+*.pth
+*.safetensors
+*.gguf
+*.ckpt
+*.h5
+*.tflite
+.cache/
+
+# --- SQLite & Local Databases ---
+*.db
+*.db-shm
+*.db-wal
+*.db-journal
+*.sqlite
+*.sqlite3
+
+# --- Temporary Frames, Scratch & Render Working Files ---
+temp/
+tmp/
+frames/
+extracted_frames/
+proxies/
+staging/
+artifacts/
+
+# --- Python Environments & Build Artifacts ---
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# --- Node.js & Frontend Build ---
+node_modules/
+frontend/dist/
+frontend/.vite/
+*.tsbuildinfo
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# --- Logs & OS / Editor Files ---
+logs/
+*.log
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*.swo

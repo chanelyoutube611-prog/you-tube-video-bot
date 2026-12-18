@@ -1,0 +1,60 @@
+[build-system]
+requires = ["setuptools>=69.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ai-video-studio"
+version = "0.1.0"
+description = "Independent modular AI-assisted YouTube production platform (EUR 0/month local-first architecture)"
+readme = "README.md"
+requires-python = ">=3.11,<3.14"
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.30.0",
+    "pydantic>=2.9.0",
+    "pydantic-settings>=2.5.0",
+    "sqlalchemy>=2.0.0",
+    "python-dotenv>=1.0.0",
+    "jsonschema>=4.20.0",
+    "httpx>=0.27.0",
+    # Constrained <12.0.0 for MoviePy 2.2.1 compatibility (verified in Phase B)
+    "pillow>=10.0.0,<12.0.0",
+    # PySceneDetect pulls opencv-python; do not also install opencv-python-headless
+    "scenedetect>=0.6.4",
+    "moviepy>=2.0.0",
+    # CPU INT8 transcription (no CUDA required on Intel Iris Xe)
+    "faster-whisper>=1.1.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+]
+# Optional local CPU ONNX TTS (verified prebuilt win_amd64 wheel in Phase B)
+voice = [
+    "piper-tts>=1.2.0",
+]
+
+[tool.setuptools]
+packages = [
+    "analytics",
+    "backend",
+    "config",
+    "content",
+    "database",
+    "editor",
+    "intelligence",
+    "media",
+    "publishing",
+    "shorts",
+    "video_reference_analyzer",
+    "voice",
+]
+
+[tool.setuptools.package-dir]
+video_reference_analyzer = "video-reference-analyzer/src/video_reference_analyzer"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = [".", "video-reference-analyzer/src"]
+addopts = "-v --tb=short"
