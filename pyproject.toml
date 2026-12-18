@@ -17,6 +17,7 @@ dependencies = [
     "python-dotenv>=1.0.0",
     "jsonschema>=4.20.0",
     "httpx>=0.27.0",
+    "python-multipart>=0.0.9",
     # Constrained <12.0.0 for MoviePy 2.2.1 compatibility (verified in Phase B)
     "pillow>=10.0.0,<12.0.0",
     # PySceneDetect pulls opencv-python; do not also install opencv-python-headless

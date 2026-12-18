@@ -1,6 +1,5 @@
-"""Resumable local Video Reference Analysis pipeline (PySceneDetect, Pillow contact sheets, QA).
-
-Runs 100% locally on CPU without paid APIs or CUDA.
+"""Resumable local Video Reference Analysis pipeline (PySceneDetect, Pillow contact sheets,
+timestamped Markdown report, reusable editing recipe, and original production blueprint).
 """
 
 from __future__ import annotations
@@ -41,6 +40,11 @@ class LocalReferencePipelineResult(BaseModel):
     evidence_types: list[str] = Field(default_factory=list)
     confidence: str = "medium"
     editing_metrics: dict[str, Any] = Field(default_factory=dict)
+    pacing_observations: dict[str, Any] = Field(default_factory=dict)
+    editing_techniques: list[dict[str, Any]] = Field(default_factory=list)
+    reusable_recipe: dict[str, Any] = Field(default_factory=dict)
+    production_blueprint: dict[str, Any] = Field(default_factory=dict)
+    report_markdown: str = ""
     limitations: list[str] = Field(default_factory=list)
 
 
@@ -48,10 +52,7 @@ def compute_file_sha256(file_path: Path | str, chunk_size: int = 1024 * 1024) ->
     """Compute SHA-256 digest of a local file in streaming chunks."""
     digest = hashlib.sha256()
     with Path(file_path).open("rb") as fh:
-        while True:
-            block = fh.read(chunk_size)
-            if not block:
-                break
+        while block := fh.read(chunk_size):
             digest.update(block)
     return digest.hexdigest()
 
@@ -141,6 +142,141 @@ def verify_video_export_decode(media_path: Path | str, *, ffmpeg_bin: str = "ffm
     }
 
 
+def _derive_recipe_and_blueprint(
+    metadata: MediaMetadata,
+    scenes: list[SceneBoundary],
+    transcript_text: str,
+    limitations: list[str],
+) -> tuple[dict[str, Any], list[dict[str, Any]], dict[str, Any], dict[str, Any], str]:
+    dur = max(0.5, metadata.duration_seconds)
+    scene_lengths = [s.duration_seconds for s in scenes if s.duration_seconds > 0] or [dur]
+    avg_len = round(sum(scene_lengths) / len(scene_lengths), 2)
+    min_len = round(min(scene_lengths), 2)
+    max_len = round(max(scene_lengths), 2)
+    cuts_per_min = round((max(0, len(scenes) - 1) / dur) * 60.0, 2)
+
+    if avg_len <= 3.0:
+        rhythm_label = "fast_kinetic"
+    elif avg_len <= 7.5:
+        rhythm_label = "moderate_editorial"
+    else:
+        rhythm_label = "deliberate_long_take"
+
+    pacing = {
+        "rhythm_classification": rhythm_label,
+        "scene_count": len(scenes),
+        "average_shot_seconds": avg_len,
+        "shortest_shot_seconds": min_len,
+        "longest_shot_seconds": max_len,
+        "cuts_per_minute": cuts_per_min,
+    }
+
+    techniques: list[dict[str, Any]] = [
+        {
+            "technique": "Scene Cut Rhythm",
+            "observation": f"{len(scenes)} visual scene(s) over {metadata.duration_seconds}s (avg {avg_len}s/shot, {cuts_per_min} cuts/min).",
+            "evidence_type": "direct_frame",
+            "confidence": "high",
+        },
+        {
+            "technique": "Canvas & Framing",
+            "observation": f"Resolution {metadata.width}x{metadata.height} ({metadata.aspect_ratio or 'custom'}), codec {metadata.video_codec}.",
+            "evidence_type": "metadata",
+            "confidence": "high",
+        },
+        {
+            "technique": "Audio Track Structure",
+            "observation": (
+                f"Audio stream present ({metadata.audio_codec})."
+                if metadata.has_audio
+                else "Silent visual reference (no audio stream detected)."
+            ),
+            "evidence_type": "metadata",
+            "confidence": "high",
+        },
+    ]
+
+    recipe = {
+        "name": f"Generalized {rhythm_label.replace('_', ' ').title()} Recipe",
+        "target_aspect_ratio": metadata.aspect_ratio or "16:9",
+        "opening_hook_window_sec": min(5.0, round(avg_len, 1)),
+        "recommended_shot_duration_sec": avg_len,
+        "visual_alternation": "Alternate primary explainer visual with rights-cleared B-roll or diagram overlays at each beat change.",
+        "caption_behavior": "Safe-margin high-contrast phrases synchronized to spoken clauses.",
+        "audio_progression": "Clear voice narration foregrounded at -16 LUFS with optional subtle ducked background bed.",
+        "do_checklist": [
+            "Reset visual composition at each major narrative beat",
+            "Use only self-owned or verified-license assets",
+            "Match cut density to spoken information density",
+        ],
+        "dont_checklist": [
+            "Never copy reference script, footage, branding, or shot-for-shot sequence",
+            "Avoid unverified factual claims without linked sources",
+        ],
+    }
+
+    target_fmt = "shorts" if (metadata.height and metadata.width and metadata.height > metadata.width) else "long_form"
+    blueprint = {
+        "recommended_format": target_fmt,
+        "aspect_ratio": "9:16" if target_fmt == "shorts" else "16:9",
+        "original_scenes": [
+            {
+                "scene_number": 1,
+                "target_duration_sec": min(6.0, avg_len),
+                "story_purpose": "Original Hook",
+                "visual_direction": "Original title card + concrete visual question (rights-cleared asset required)",
+                "audio_direction": "Crisp opening question with zero dead air",
+            },
+            {
+                "scene_number": 2,
+                "target_duration_sec": max(4.0, avg_len),
+                "story_purpose": "Mechanism & Evidence",
+                "visual_direction": "Original diagram or licensed B-roll illustrating verified source data",
+                "audio_direction": "Steady explanatory pacing",
+            },
+            {
+                "scene_number": 3,
+                "target_duration_sec": min(6.0, avg_len),
+                "story_purpose": "Payoff & Close",
+                "visual_direction": "Summary takeaway overlay closing the opening curiosity loop",
+                "audio_direction": "Concise synthesis and non-intrusive CTA",
+            },
+        ],
+    }
+
+    timeline_lines = [
+        f"- `{s.start_seconds:.2f}s – {s.end_seconds:.2f}s` ({s.duration_seconds:.2f}s): Scene #{s.scene_index} (`direct_frame`, high confidence)"
+        for s in scenes[:20]
+    ]
+    report_md = "\n".join(
+        [
+            "# Evidence-Based Video Reference Analysis Report",
+            "",
+            "## 1. Access & Evidence Summary",
+            f"- **Source Type:** Local authorized media file (`ffprobe` + `PySceneDetect` + `FFmpeg` frames)",
+            f"- **Duration:** {metadata.duration_seconds}s · **Resolution:** {metadata.width}x{metadata.height} ({metadata.aspect_ratio})",
+            f"- **Audio Present:** {metadata.has_audio} ({metadata.audio_codec or 'none'})",
+            "",
+            "## 2. Timeline & Pacing Observations",
+            f"- **Rhythm:** `{rhythm_label}` · **Scenes:** {len(scenes)} · **Avg Shot:** {avg_len}s · **Cuts/min:** {cuts_per_min}",
+            *timeline_lines,
+            "",
+            "## 3. Transcript Evidence",
+            transcript_text if transcript_text else "_No local Whisper transcript generated in this run (opt-in)._",
+            "",
+            "## 4. Reusable Editing Recipe (Generalized Principles Only)",
+            f"- **Recommended Shot Duration:** ~{avg_len}s",
+            f"- **Visual Alternation:** {recipe['visual_alternation']}",
+            f"- **Caption Approach:** {recipe['caption_behavior']}",
+            "",
+            "## 5. Rights & Limitations",
+            *[f"- {lim}" for lim in limitations],
+            "- Reference media must NEVER be reused in production exports unless separately owned or licensed.",
+        ]
+    )
+    return pacing, techniques, recipe, blueprint, report_md
+
+
 def run_local_reference_pipeline(
     media_path: Path | str,
     work_dir: Path | str,
@@ -151,7 +287,7 @@ def run_local_reference_pipeline(
     ffmpeg_bin: str = "ffmpeg",
     ffprobe_bin: str = "ffprobe",
 ) -> LocalReferencePipelineResult:
-    """Run local metadata, scene detection, frame sampling, and contact-sheet generation."""
+    """Run local metadata, scene detection, frame sampling, contact sheet, recipe, and blueprint generation."""
     target = Path(media_path)
     access = inspect_source(str(target), allow_local_path=True)
     if not access.is_valid or not access.local_media_available:
@@ -203,10 +339,8 @@ def run_local_reference_pipeline(
     else:
         limitations.append("Local Whisper transcription was skipped (opt-in to avoid unexpected model downloads).")
 
-    avg_scene_len = (
-        round(sum(s.duration_seconds for s in scenes) / len(scenes), 3)
-        if scenes
-        else metadata.duration_seconds
+    pacing, techniques, recipe, blueprint, report_md = _derive_recipe_and_blueprint(
+        metadata, scenes, transcript_text, limitations
     )
 
     return LocalReferencePipelineResult(
@@ -222,10 +356,15 @@ def run_local_reference_pipeline(
         confidence="high" if frame_set.frame_paths else "medium",
         editing_metrics={
             "scene_count": len(scenes),
-            "average_scene_duration_seconds": avg_scene_len,
+            "average_scene_duration_seconds": pacing["average_shot_seconds"],
             "frames_sampled": len(frame_set.frame_paths),
             "has_audio": metadata.has_audio,
             "aspect_ratio": metadata.aspect_ratio,
         },
+        pacing_observations=pacing,
+        editing_techniques=techniques,
+        reusable_recipe=recipe,
+        production_blueprint=blueprint,
+        report_markdown=report_md,
         limitations=limitations,
     )

@@ -1,83 +1,94 @@
 # AI Video Studio — System Architecture
 
-AI Video Studio is an independent, modular, local-first YouTube production platform engineered for a **€0/month additional budget** on Windows hardware without requiring a discrete CUDA GPU or paid cloud APIs.
+AI Video Studio is an independent, modular, local-first YouTube production studio engineered for a **€0/month additional budget** on Windows 10 hardware (`Intel Core i7-1185G7`, `16 GB RAM`, `Intel Iris Xe`) without requiring NVIDIA CUDA or paid cloud APIs.
 
 ---
 
 ## 1. Design Principles
 
-1. **Complete Independence:** Standalone codebase, database, storage, and Git history with zero ties to any unrelated project.
-2. **Storage Isolation:** Source code, tests, schemas, docs, and small reusable presets live in Git (`D:\ai-video-studio`). Heavy media, private voice recordings, renders, temp frames, SQLite databases, and AI model caches live outside Git (`D:\ai-video-studio-data`).
-3. **Modular & Replaceable Boundaries:** Every domain (intelligence, reference analysis, voice, editing, publishing, analytics) exposes clean Python interfaces so individual engines can be upgraded or swapped without redesigning the core.
-4. **Zero-Cost Local-First Defaults:** Uses FFmpeg/FFprobe, SQLite, PySceneDetect, MoviePy, Pillow, and CPU `int8` `faster-whisper` locally. Semantic AI defaults to interactive Antigravity workflows (`AI_PROVIDER=manual`); no paid API or billing is ever enabled automatically.
-5. **Human-in-the-Loop Governance:** Automatic video publication is disabled by code invariant (`ALLOW_AUTO_PUBLISH=false`, enforced by `Settings` and `PublishApprovalGate`).
+1. **Complete Independence:** Standalone codebase, SQLite database, private storage tree, and Git history with zero ties to any unrelated project.
+2. **Strict Storage Isolation:** Source code, tests, schemas, docs, and small reusable presets live in Git (`D:\ai-video-studio`). Heavy media, private voice recordings, rendered videos, thumbnails, temporary scene clips, SQLite databases, backups, and AI model caches live outside Git (`D:\ai-video-studio-data`).
+3. **Modular & Replaceable Boundaries:** Every domain (`intelligence`, `content`, `video_reference_analyzer`, `voice`, `media`, `editor`, `shorts`, `publishing`, `analytics`) exposes clean Python service interfaces so engines can be swapped without redesigning the database or UI.
+4. **Zero-Cost Local-First Defaults:** Uses FFmpeg/FFprobe (`h264_qsv` / `libx264`), SQLite WAL, PySceneDetect, Pillow, Windows SAPI offline TTS, and CPU `int8` `faster-whisper` locally. Semantic AI defaults to interactive Antigravity workflows (`AI_PROVIDER=manual`) governed by a 200-unit monthly budget guard; paid billing is never enabled.
+5. **Human-in-the-Loop Governance:** Automatic video publication is disabled by code invariant (`ALLOW_AUTO_PUBLISH=false`, enforced in both `config/settings.py` and `publishing/gate.py`).
 
 ---
 
-## 2. Repository Layout
+## 2. Repository Layout (`D:\ai-video-studio`)
 
 ```text
 D:\ai-video-studio\
-├── .agents/skills/video-reference-analyzer/   # Workspace copy of Antigravity skill (synced with global install)
-├── frontend/                                  # React 19 + TypeScript + Vite 6 dashboard
-├── backend/                                   # FastAPI + Uvicorn REST API, lifespan init, structured logging
-├── config/                                    # Typed Pydantic Settings & D: storage/cache routing
-├── database/                                  # SQLAlchemy 2.x SQLite ORM (projects, resumable jobs, asset rights, publish approvals)
-├── video-reference-analyzer/                  # Reusable Python module (`video_reference_analyzer`) + saved reports/recipes/presets
-│   ├── src/video_reference_analyzer/          # inspect_source, extract_metadata, sample_frames, transcribe, validate_edit_plan
-│   ├── reports/                               # Drop-in folder for transferred analysis reports
-│   ├── recipes/                               # Drop-in folder for editing recipes & style guides
-│   └── presets/                               # Drop-in folder for long-form & Shorts JSON presets
-├── intelligence/                              # Niche discovery, research & replaceable AI provider boundary
-├── content/                                   # Original scripts, hooks & storyboards (milestone expansion)
-├── editor/                                    # Deterministic JSON EDL -> FFmpeg / MoviePy renderer (milestone expansion)
-├── voice/                                     # Optional CPU TTS interface + personal voice recording ingestion
-├── media/                                     # Rights-cleared asset provenance registry & thumbnails (milestone expansion)
-├── shorts/                                    # Standalone 9:16 Shorts derivation & safe-margin captions (milestone expansion)
-├── publishing/                                # Metadata packaging + mandatory PublishApprovalGate
-├── analytics/                                 # YouTube performance & retention feedback loop (milestone expansion)
-├── tests/                                     # Automated pytest verification suite (synthetic media only)
-└── docs/                                      # Audit, setup, architecture, installation, Git workflow & security docs
+├── .agents/skills/video-reference-analyzer/   # Workspace copy of Antigravity skill (SHA-256 synced with global install)
+├── frontend/                                  # 16-page dark cinematic React 19 + TypeScript + Vite 6 application
+│   ├── src/navigation.ts                      # 16 Studio routes & 16 production workflow stages
+│   ├── src/api.ts                             # Typed REST client for FastAPI backend
+│   ├── src/components/Charts.tsx              # Pure-SVG score bars, radar charts & comparison visuals
+│   └── src/pages/                             # DiscoveryPages, ProductionPages & OperationsPages
+├── backend/                                   # FastAPI + Uvicorn REST API, Pydantic schemas, lifespan init, safe media streamer
+├── config/                                    # Typed Settings, WinGet PATH hydration, runtime Doctor & Colab notebook exporter
+├── database/                                  # SQLAlchemy 2.x 23-table SQLite WAL ORM, additive migrations & online backup/restore
+├── intelligence/                              # 9-factor Opportunity Radar, anti-leakage Backtesting, 200-unit Budget & 13 Agents
+├── content/                                   # 5-structure Script Studio generator, scene storyboards & Script Doctor rubric
+├── video-reference-analyzer/                  # Reusable Python package (`video_reference_analyzer`) + saved reports/recipes/presets
+│   ├── src/video_reference_analyzer/          # inspect_source, extract_metadata, sample_frames, transcribe, analyze, validate_edit_plan
+│   ├── reports/                               # Saved & transferred timestamped Markdown analysis reports
+│   ├── recipes/                               # Reusable JSON editing recipes & style guides
+│   └── presets/                               # Long-form (16:9) & Shorts (9:16) JSON presets
+├── voice/                                     # Offline Windows SAPI WAV TTS, personal voice uploads, pronunciation & SRT captions
+├── media/                                     # Asset rights/licensing registry, 1280x720 Pillow thumbnails & archival cloud sync
+├── editor/                                    # Two-stage FFmpeg 16:9 & 9:16 renderer, job cancellation & full-frame decode QA
+├── shorts/                                    # Hook candidate scorer, 9:16 vertical reframing (`blur_pad`/`center`/`top_focus`) & SRT
+├── publishing/                                # SEO metadata validator, release manifest packager & mandatory PublishApprovalGate
+├── analytics/                                 # Channel performance snapshots, Shorts vs Long-Form comparison & topic leaderboard
+├── tests/                                     # 61-test pytest verification suite (synthetic media, zero private data)
+└── docs/                                      # Complete architecture, API, DB, pipeline, backtest, security & test documentation
 ```
-
-> **Packaging Note:** Because Python module identifiers cannot contain hyphens, the repository keeps the top-level `video-reference-analyzer/` directory and exposes the importable `video_reference_analyzer` package from `video-reference-analyzer/src/video_reference_analyzer/` via `[tool.setuptools.package-dir]` in `pyproject.toml`.
 
 ---
 
-## 3. Private Data Layout (Outside Git)
+## 3. Private Data Layout (`D:\ai-video-studio-data`, Outside Git)
 
 ```text
 D:\ai-video-studio-data\
-├── media-sources/       # Uploaded reference clips, licensed B-roll, stock assets
-├── recordings/          # Personal creator voice recordings (private)
-├── renders/             # Generated 16:9 long-form videos, 9:16 Shorts, audio, thumbnails
-├── temp/                # Resumable job scratch files, extracted frames, backend logs
-├── models/              # Local AI caches (HF_HOME, faster-whisper CTranslate2, optional Piper TTS)
-└── db/                  # Local SQLite database (ai_video_studio.db, WAL mode)
+├── config/              # Optional user-supplied OAuth client secret (youtube_client_secret.json, never in Git)
+├── media-sources/       # Uploaded reference clips, licensed B-roll, generated background plates
+├── recordings/          # Personal creator voice recordings (private; cloud upload blocked by default)
+├── renders/             # Generated 16:9 MP4s, 9:16 Shorts, SAPI WAV narration, SRT captions, 1280x720 PNG thumbnails & packages
+├── temp/                # Per-job scratch clips, Pillow RGBA overlays, contact sheets & rotating backend.log
+├── models/              # Local AI caches (huggingface/, whisper/, tts/) kept off C:
+└── db/                  # SQLite WAL database (ai_video_studio.db) + online backups/
 ```
 
 ---
 
-## 4. Core Data Model (SQLite)
+## 4. End-to-End 16-Stage Production Pipeline
 
-- **`projects`**: Tracks standalone video initiatives (`name`, `niche`, `target_format`, `status`, `notes`).
-- **`processing_jobs`**: Resumable pipeline jobs (`project_id`, `job_type`, `status`, `stage`, `progress_pct`, `checkpoint_json`, `error_message`) so long CPU operations can checkpoint and resume safely.
-- **`asset_rights_records`**: Provenance and licensing ledger (`source_type`, `source_reference`, `license_terms`, `rights_verified`) ensuring no unlicensed reference media enters renders.
-- **`publish_approvals`**: Explicit human sign-off ledger required before any publishing handoff.
+```mermaid
+flowchart LR
+    S1["1. Research"] --> S2["2. Niche Selection"]
+    S2 --> S3["3. Topic Selection"]
+    S3 --> S4["4. Script Generation"]
+    S4 --> S5["5. Fact Checking"]
+    S5 --> S6["6. Storyboard"]
+    S6 --> S7["7. Asset Selection"]
+    S7 --> S8["8. Narration"]
+    S8 --> S9["9. Timeline Editing"]
+    S9 --> S10["10. FFmpeg Rendering"]
+    S10 --> S11["11. Decode & Sync QA"]
+    S11 --> S12["12. Shorts Generation"]
+    S12 --> S13["13. Thumbnail"]
+    S13 --> S14["14. SEO Metadata"]
+    S14 --> S15["15. Human Approval"]
+    S15 --> S16["16. Publishing Package"]
+```
+
+Every stage persists structured records in SQLite (`projects.workflow_stage` plus dedicated stage tables) so work resumes cleanly across restarts.
 
 ---
 
-## 5. Planned 21-Stage Workflow Roadmap
+## 5. Core Subsystem Architecture
 
-The modular architecture supports incremental delivery across all target capabilities:
-1. AI-driven niche discovery & demand research (`intelligence/`)
-2. Competitor & content-gap analysis (`intelligence/` + `video-reference-analyzer/`)
-3. Topic scoring & original video ideas (`intelligence/` + `content/`)
-4. Original scripts, hooks & scene storyboards (`content/`)
-5. Rights-cleared media sourcing & provenance (`media/` + `database/`)
-6. Video reference analysis & reusable recipes (`video-reference-analyzer/`)
-7. AI narration (optional local CPU TTS) & personal voice recordings (`voice/`)
-8. Deterministic 16:9 long-form & 9:16 Shorts editing (`editor/` + `shorts/`)
-9. Automatic local subtitles (`faster-whisper` CPU `int8`) & thumbnail generation (`media/`)
-10. Automated QA checks, metadata packaging & human-approved publishing (`publishing/`)
-11. YouTube performance analytics & continuous feedback loop (`analytics/`)
+- **Database Layer ([database/models.py](file:///D:/ai-video-studio/database/models.py), [database/session.py](file:///D:/ai-video-studio/database/session.py)):** 23 SQLAlchemy 2.x tables running on SQLite with `PRAGMA journal_mode=WAL`, `PRAGMA synchronous=NORMAL`, `PRAGMA foreign_keys=ON`, idempotent `_ADDITIVE_MIGRATIONS`, and `sqlite3.Connection.backup()` online snapshots.
+- **Anti-Leakage Historical Backtesting ([intelligence/backtesting.py](file:///D:/ai-video-studio/intelligence/backtesting.py)):** Enforces `outcome_timestamp > prediction_timestamp`, strips future outcome columns via `PointInTimeFeatureRow`, computes channel median priors strictly from historical videos whose `outcome_timestamp <= fold_pred_start`, and benchmarks `opportunity_radar` against `random_baseline` and `simple_views_to_median_baseline`.
+- **Two-Stage FFmpeg Renderer ([editor/renderer.py](file:///D:/ai-video-studio/editor/renderer.py)):** Renders normalized per-scene segments with Pillow RGBA lower-thirds/captions (`h264_qsv` hardware acceleration when available, automatic `libx264` fallback), concatenates scenes, mixes WAV narration + optional ducked background music, runs post-render `ffprobe` + full-frame `ffmpeg -v error -i out.mp4 -f null -` decode + A/V duration delta verification, supports live subprocess cancellation, and cleans temporary scratch files.
+- **13-Role Resource-Aware Orchestrator ([intelligence/orchestrator.py](file:///D:/ai-video-studio/intelligence/orchestrator.py), [intelligence/budget.py](file:///D:/ai-video-studio/intelligence/budget.py)):** Routes 9 deterministic/local roles at `0` monthly units and guards 4 generative roles behind SHA-256 request caching and a configurable 200-unit monthly budget (`80%` warning, `100%` hard-stop).

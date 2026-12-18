@@ -36,3 +36,15 @@ def configure_logging(level: str = "INFO", log_dir: Path | None = None) -> loggi
         logger.addHandler(file_handler)
 
     return logger
+
+
+def close_logging_handlers() -> None:
+    """Flush and close logger handlers cleanly on shutdown (prevents Windows file locks)."""
+    logger = logging.getLogger("ai_video_studio")
+    for handler in list(logger.handlers):
+        try:
+            handler.flush()
+            handler.close()
+        except OSError:
+            pass
+        logger.removeHandler(handler)

@@ -94,6 +94,31 @@ class Settings(BaseSettings):
 
         # Route HuggingFace / faster-whisper caches to D: rather than C:\Users\...\.cache
         os.environ.setdefault("HF_HOME", str(self.hf_home))
+
+        # Auto-hydrate Windows Machine + User Registry PATH entries so newly installed
+        # tools (ffmpeg, ffprobe, node, git) work immediately without restarting the IDE.
+        if os.name == "nt":
+            try:
+                import winreg
+
+                reg_parts: list[str] = []
+                for hive, subkey in (
+                    (winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment"),
+                    (winreg.HKEY_CURRENT_USER, r"Environment"),
+                ):
+                    try:
+                        with winreg.OpenKey(hive, subkey) as key:
+                            val, _ = winreg.QueryValueEx(key, "Path")
+                            if isinstance(val, str) and val:
+                                reg_parts.append(os.path.expandvars(val))
+                    except OSError:
+                        continue
+                if reg_parts:
+                    existing = os.environ.get("PATH", "")
+                    os.environ["PATH"] = os.pathsep.join([existing, *reg_parts])
+            except Exception:
+                pass
+
         return {k: str(v) for k, v in dirs.items()}
 
     def safe_summary(self) -> dict[str, object]:

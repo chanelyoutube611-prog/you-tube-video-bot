@@ -1,4 +1,4 @@
-"""SQLite engine and session lifecycle helpers with safe additive schema upgrades."""
+"""SQLite engine, WAL/FK configuration, and safe additive schema migrations."""
 
 from __future__ import annotations
 
@@ -8,6 +8,52 @@ from sqlalchemy import Engine, create_engine, event, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from database.models import Base
+
+_ADDITIVE_MIGRATIONS: dict[str, list[tuple[str, str]]] = {
+    "projects": [
+        ("workflow_stage", "VARCHAR(64) NOT NULL DEFAULT 'research'"),
+        ("selected_niche_id", "INTEGER"),
+        ("selected_topic_id", "INTEGER"),
+    ],
+    "processing_jobs": [
+        ("output_path", "TEXT NOT NULL DEFAULT ''"),
+        ("cancel_requested", "BOOLEAN NOT NULL DEFAULT 0"),
+    ],
+    "asset_rights_records": [
+        ("asset_type", "VARCHAR(32) NOT NULL DEFAULT 'video'"),
+        ("file_path", "TEXT NOT NULL DEFAULT ''"),
+        ("duration_seconds", "FLOAT NOT NULL DEFAULT 0.0"),
+        ("width", "INTEGER"),
+        ("height", "INTEGER"),
+        ("attribution_text", "TEXT NOT NULL DEFAULT ''"),
+        ("commercial_use_allowed", "BOOLEAN NOT NULL DEFAULT 1"),
+        ("restrictions", "TEXT NOT NULL DEFAULT ''"),
+        ("sha256", "VARCHAR(64) NOT NULL DEFAULT ''"),
+    ],
+    "publish_approvals": [
+        ("contains_synthetic_media", "BOOLEAN NOT NULL DEFAULT 0"),
+        ("reviewer_name", "VARCHAR(120) NOT NULL DEFAULT ''"),
+    ],
+    "niche_candidates": [
+        ("consistency_score", "FLOAT NOT NULL DEFAULT 0.0"),
+        ("originality_score", "FLOAT NOT NULL DEFAULT 0.0"),
+        ("confidence_level", "VARCHAR(16) NOT NULL DEFAULT 'medium'"),
+        ("missing_info_json", "TEXT NOT NULL DEFAULT '[]'"),
+    ],
+    "reference_analyses": [
+        ("pacing_json", "TEXT NOT NULL DEFAULT '{}'"),
+        ("techniques_json", "TEXT NOT NULL DEFAULT '[]'"),
+        ("transcript_text", "TEXT NOT NULL DEFAULT ''"),
+        ("report_markdown", "TEXT NOT NULL DEFAULT ''"),
+        ("blueprint_json", "TEXT NOT NULL DEFAULT '{}'"),
+    ],
+    "source_records": [
+        ("topic_id", "INTEGER"),
+        ("credibility_score", "INTEGER NOT NULL DEFAULT 75"),
+        ("summary", "TEXT NOT NULL DEFAULT ''"),
+        ("citation_key", "VARCHAR(64) NOT NULL DEFAULT ''"),
+    ],
+}
 
 
 def get_engine(db_path: Path | str) -> Engine:
@@ -39,17 +85,16 @@ def get_engine(db_path: Path | str) -> Engine:
 def _ensure_additive_columns(engine: Engine) -> None:
     """Safely add newly introduced columns to pre-existing local SQLite databases."""
     with engine.begin() as conn:
-        cols = {
-            row[1]
-            for row in conn.execute(text("PRAGMA table_info(publish_approvals)")).fetchall()
-        }
-        if cols and "contains_synthetic_media" not in cols:
-            conn.execute(
-                text(
-                    "ALTER TABLE publish_approvals "
-                    "ADD COLUMN contains_synthetic_media BOOLEAN NOT NULL DEFAULT 0"
-                )
-            )
+        for table_name, columns in _ADDITIVE_MIGRATIONS.items():
+            existing = {
+                row[1]
+                for row in conn.execute(text(f"PRAGMA table_info({table_name})")).fetchall()
+            }
+            if not existing:
+                continue
+            for col_name, col_ddl in columns:
+                if col_name not in existing:
+                    conn.execute(text(f"ALTER TABLE {table_name} ADD COLUMN {col_name} {col_ddl}"))
 
 
 def init_db(db_path: Path | str) -> Engine:

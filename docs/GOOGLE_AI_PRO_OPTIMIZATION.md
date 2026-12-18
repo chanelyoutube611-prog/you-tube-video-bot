@@ -1,28 +1,49 @@
 # Google AI Pro Resource Optimization & Multi-Agent Governance
 
-This document records the **verified** capabilities vs. **user-reported / interactive** subscription benefits of Google AI Pro and how AI Video Studio uses them safely under a **€0/month additional spend** rule.
+This document records the **verified** capabilities vs. **user-reported / interactive** subscription benefits of Google AI Pro and how AI Video Studio uses them under a strict **€0/month additional spend** rule.
 
 ---
 
 ## 1. Verified vs. Reported Subscription Benefits
 
-| Resource | Status | Programmatic Access? | Architectural Decision |
+| Resource | Verified Status on Machine | Programmatic Access? | Implementation in AI Video Studio |
 | :--- | :--- | :--- | :--- |
-| **Google Antigravity Interactive AI** (Gemini 4 Neon, Carbon, Hydrogen, Orchestrator) | **Verified Active** | Interactive in Antigravity | Use for high-value reasoning: complex niche synthesis, original scripting, visual analysis, and blueprint design. |
-| **Local Hardware** (i7-1185G7 4C/8T, 16 GB RAM, Intel Iris Xe, 145 GB free on `D:`) | **Verified Active** | Direct local Python/FFmpeg | Primary engine for `ffprobe`, `PySceneDetect`, Pillow contact sheets, SQLite, outlier math, short CPU `int8` Whisper, and FFmpeg QSV/`libx264` rendering. |
-| **Standalone Gemini Developer API** | **Not Configured** | Only if user sets `GEMINI_API_KEY` | Google AI Pro does **not** grant unlimited standalone API quota. Billing is never enabled automatically. |
-| **Cloud GPU (Reported: 96 GB GPU via Google Colab)** | **Reported / Interactive Only** | **Not an always-on REST server** | Google Colab sessions require interactive browser auth, have idle/duration timeouts, ephemeral local disk, and dynamic GPU assignment (T4/L4/A100/96 GB class). Treat strictly as an optional batch-offload handoff for heavy jobs (e.g., batch `whisper large-v3`). |
-| **Monthly AI Units (Reported: 200 units/month)** | **Reported / Tracked Locally** | Estimated locally; actual only when provider reports | Managed by `intelligence/budget.py` (`ResourceQuotaConfig` + `AIUsageRecord`). Records estimated and actual consumption separately, caches repeated requests via SHA-256, warns at 80%, hard-stops at 100%, and **never buys extra units**. |
-| **Cloud Storage (Reported: 5 TB Google One / Google Drive)** | **Not Connected Locally** (`Google Drive for Desktop` not installed; no Drive plugin connected) | Optional user-controlled sync (`media/cloud_sync.py`) | Keep SQLite DB and active editing scratch local on `D:\ai-video-studio-data`. Support verified archival sync (`local_mirror` for mounted Drive/external backup, or future `google_drive` OAuth/plugin) with progress tracking, SHA-256 dedup, retries, restore verification, and a hard block against uploading private voice recordings unless explicitly enabled. |
+| **Google Antigravity Interactive AI** (Gemini 4 models) | **Verified Active** (`Antigravity 2.41.3`) | Interactive in Antigravity | Reserved for high-leverage creative synthesis, deep niche reasoning, script refinement, and visual reference blueprints. |
+| **Local Hardware** (`i7-1185G7` 4C/8T, `16 GB RAM`, `Intel Iris Xe`, `~145.6 GB` free on `D:`) | **Verified Active** | Direct local Python / FFmpeg / SAPI | Primary zero-cost runtime for `ffprobe`, `PySceneDetect`, Pillow thumbnails/overlays, Windows SAPI offline TTS, SQLite WAL, historical backtesting, `faster-whisper` CPU `int8`, and FFmpeg `h264_qsv`/`libx264` rendering. |
+| **Standalone Gemini Developer API** | **Not Configured** (`GEMINI_API_KEY` unset) | Optional adapter only (`AI_PROVIDER=manual` default) | Google AI Pro does **not** grant unlimited standalone Gemini Developer API calls. Billing is never activated. |
+| **Cloud GPU (Reported: 96 GB GPU via Google Colab)** | **Interactive Browser Runtime Only** | **Not an always-on REST server** | Colab sessions require interactive Google sign-in, enforce idle/session timeouts, and use ephemeral VM disks. Implemented via **`POST /api/resources/colab-bundle`** (`config/resources.py:export_colab_batch_notebook`), which generates a ready-to-upload `.ipynb` notebook for optional heavy batch jobs (`faster-whisper` GPU transcription & contact-sheet batch extraction). |
+| **Monthly AI Allowance (Reported: 200 units/month)** | **Enforced Locally in SQLite** | Estimated units tracked on every run; actual units recorded separately when provider telemetry exists | Implemented in `intelligence/budget.py` (`ResourceQuotaConfig` + `AIUsageRecord`): SHA-256 prompt deduplication cache, configurable warning threshold (`80%` = 160 units), hard-stop (`100%` = 200 units), and zero automatic top-ups. |
+| **Cloud Storage (Reported: 5 TB Google One / Google Drive)** | **Not Pre-Connected Locally** (Drive for Desktop not installed; `gdrive_credentials.json` absent) | User-controlled archival sync (`media/cloud_sync.py`) | SQLite DB and active editing scratch stay local on `D:\ai-video-studio-data`. Archival sync supports immediate `local_mirror` backup (e.g. external drive or mounted Drive folder) and user-authorized `google_drive` OAuth readiness, with SHA-256 deduplication, retry tracking, progress telemetry, restore verification, and a default block against uploading private voice recordings. |
 
 ---
 
 ## 2. 13 Logical Specialist Agent Roles (`intelligence/orchestrator.py`)
 
-Rather than running 13 continuously active AI models, AI Video Studio models 13 logical specialist roles routed to the **cheapest suitable tier**:
+Instead of running 13 continuously active LLMs, AI Video Studio implements 13 specialist logical roles routed to the **lowest-cost capable execution tier**:
 
-- **Zero-Unit Deterministic Python Tier (`0` AI units):** `orchestrator` (budget & status audits), `niche_analyst` (outlier ratio & composite scoring), `fact_checker` (claim-to-verified-source enforcement), `video_editor` (JSON EDL schema & rights validation), `seo` (YouTube title/description/tag bounds validation), `qa` (`ffprobe`/full-frame decode integrity), `analytics` (stats aggregation).
-- **Local CPU Tier (`0` AI units):** `narration` (personal recording spec & optional local `piper-tts`), `shorts` (CPU `int8` Whisper timing + local reframing).
-- **Budget-Guarded AI Tier (interactive Antigravity / opt-in provider):** `research`, `scriptwriter`, `storyboard`, `thumbnail`.
+| # | Role Key | Tier | Est. AI Units | Core Responsibility |
+| :--- | :--- | :--- | :---: | :--- |
+| 1 | `orchestrator` | Deterministic Python | `0.0` | Project stage readiness audit, budget inspection & workflow routing |
+| 2 | `niche_analyst` | Deterministic Python | `0.0` | 9-factor Opportunity Radar scoring, outlier math & confidence disclosure |
+| 3 | `fact_checker` | Deterministic Python | `0.0` | Matches extracted script claims against verified `ResearchSource` citations |
+| 4 | `video_editor` | Deterministic Python | `0.0` | Builds & validates JSON Edit Plans (`edit-plan.schema.json`) and asset rights |
+| 5 | `seo` | Deterministic Python | `0.0` | Validates YouTube title/description/tag bounds, hooks & chapter timestamps |
+| 6 | `qa` | Deterministic Python | `0.0` | Verifies `ffprobe` streams, resolution, A/V sync delta & full-frame decode |
+| 7 | `analytics` | Deterministic Python | `0.0` | Computes channel medians, Shorts vs Long-Form lift & topic leaderboards |
+| 8 | `narration` | Local CPU / Windows SAPI | `0.0` | Applies pronunciation dictionary, synthesizes WAV & builds `.srt` captions |
+| 9 | `shorts` | Local CPU / FFmpeg | `0.0` | Scores transcript hook moments & prepares `9:16` vertical reframing specs |
+| 10 | `research` | Budget-Guarded AI / Local Structured | `1.0` | Topic framing, audience pain-point synthesis & research summary generation |
+| 11 | `scriptwriter` | Budget-Guarded AI / Local Structured | `2.0` | Original hook variants, 5-framework scripts & visual B-roll directions |
+| 12 | `storyboard` | Budget-Guarded AI / Local Structured | `1.0` | Scene-by-scene pacing beats, lower-thirds & visual composition planning |
+| 13 | `thumbnail` | Budget-Guarded AI / Local Structured | `1.0` | High-contrast thumbnail concepts, focal hierarchy & 3-4 word hook text |
 
-Every invocation checks the SHA-256 deduplication cache first, checks `BudgetManager` before spending any estimated units, persists an `AgentExecutionRun` + `AIUsageRecord` row in SQLite, and surfaces live activity, cache hits, failed/blocked requests, and warnings in the **Resource Control** tab of the web dashboard.
+> **Zero-Cost Local Mode Note:** When `AI_PROVIDER=manual`, even the 4 creative roles execute locally via structured template synthesis while logging transparent estimated vs. actual (`0.0` external API) usage and exercising the 200-unit budget & SHA-256 cache guardrails.
+
+---
+
+## 3. Resource & Usage Monitor Controls
+
+All telemetry is surfaced in the **Resource & Usage Monitor** and **AI Agents Control Center** pages:
+- **Verified vs. Estimated Distinction:** Explicitly separates verified local telemetry (CPU, RAM, free disk on `D:`, actual `0.0` billed API cost) from user-configured 200-unit monthly budget estimates.
+- **Deduplication Cache:** Repeated identical agent tasks return cached JSON outputs with `cache_hit=True` and `0.0` unit consumption.
+- **Hard-Stop Enforcement:** Any request whose estimated cost would exceed `monthly_unit_budget` is rejected (`HTTP 429` / `BudgetExceededError`) before execution.

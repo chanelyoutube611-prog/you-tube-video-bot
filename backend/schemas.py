@@ -1,4 +1,4 @@
-"""Pydantic request and response schemas for the FastAPI backend."""
+"""Pydantic request and response schemas for the complete AI Video Studio FastAPI backend."""
 
 from __future__ import annotations
 
@@ -11,17 +11,22 @@ from database.models import JobStatus
 
 
 class ProjectCreate(BaseModel):
-    """Create a new standalone YouTube production project."""
-
     name: str = Field(min_length=1, max_length=200)
     niche: str = Field(default="undecided", max_length=200)
     target_format: str = Field(default="both", pattern="^(long_form|shorts|both)$")
     notes: str = Field(default="", max_length=4000)
 
 
-class ProjectOut(BaseModel):
-    """Serialized project record."""
+class ProjectUpdate(BaseModel):
+    niche: str | None = Field(default=None, max_length=200)
+    status: str | None = Field(default=None, max_length=32)
+    workflow_stage: str | None = Field(default=None, max_length=64)
+    selected_niche_id: int | None = None
+    selected_topic_id: int | None = None
+    notes: str | None = Field(default=None, max_length=4000)
 
+
+class ProjectOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
@@ -29,14 +34,15 @@ class ProjectOut(BaseModel):
     niche: str
     target_format: str
     status: str
+    workflow_stage: str
+    selected_niche_id: int | None
+    selected_topic_id: int | None
     notes: str
     created_at: datetime
     updated_at: datetime
 
 
 class JobCreate(BaseModel):
-    """Queue a new resumable processing job."""
-
     project_id: int | None = None
     job_type: str = Field(min_length=1, max_length=64)
     stage: str = Field(default="queued", max_length=64)
@@ -44,18 +50,15 @@ class JobCreate(BaseModel):
 
 
 class JobUpdate(BaseModel):
-    """Update job status, progress, stage, or resumable checkpoint."""
-
     status: JobStatus | None = None
     stage: str | None = Field(default=None, max_length=64)
     progress_pct: int | None = Field(default=None, ge=0, le=100)
     checkpoint_json: str | None = None
+    output_path: str | None = None
     error_message: str | None = None
 
 
 class JobOut(BaseModel):
-    """Serialized resumable processing job."""
-
     model_config = ConfigDict(from_attributes=True)
 
     id: int
@@ -65,20 +68,23 @@ class JobOut(BaseModel):
     stage: str
     progress_pct: int
     checkpoint_json: str
+    output_path: str
+    cancel_requested: bool
     error_message: str
     created_at: datetime
     updated_at: datetime
 
 
-class ReferenceInspectRequest(BaseModel):
-    """Request to assess platform access for a video reference URL."""
+# ---------------------------------------------------------------------------
+# Reference Analyzer & Opportunity Radar
+# ---------------------------------------------------------------------------
 
+
+class ReferenceInspectRequest(BaseModel):
     source: str = Field(min_length=1, max_length=2048)
 
 
 class LocalReferenceAnalyzeRequest(BaseModel):
-    """Request to analyze an authorized local video stored under data_root."""
-
     file_path: str = Field(min_length=1, max_length=1024)
     project_id: int | None = None
     mode: str = Field(default="both", pattern="^(quick|detailed|both)$")
@@ -87,8 +93,6 @@ class LocalReferenceAnalyzeRequest(BaseModel):
 
 
 class ReferenceAnalysisOut(BaseModel):
-    """Serialized reference analysis record."""
-
     model_config = ConfigDict(from_attributes=True)
 
     id: int
@@ -100,8 +104,13 @@ class ReferenceAnalysisOut(BaseModel):
     access_method: str
     metadata_json: str
     scenes_json: str
+    pacing_json: str
+    techniques_json: str
+    transcript_text: str
     contact_sheet_path: str
     transcript_path: str
+    report_markdown: str
+    blueprint_json: str
     evidence_types_json: str
     confidence: str
     recipe_json: str
@@ -110,42 +119,32 @@ class ReferenceAnalysisOut(BaseModel):
 
 
 class EditPlanValidationRequest(BaseModel):
-    """Request to validate a structured JSON Edit Decision List."""
-
     plan: dict[str, Any]
     require_cleared_rights: bool = True
 
 
-# ---------------------------------------------------------------------------
-# Milestone 1: Niche Discovery, Topics & Provenance Schemas
-# ---------------------------------------------------------------------------
-
-
 class VideoObservationIn(BaseModel):
-    """Single observed competitor/reference video data point."""
-
     title: str = Field(min_length=1, max_length=240)
     views: int = Field(ge=0)
     channel_median_views: int = Field(ge=1)
     published_days_ago: int = Field(default=30, ge=1)
     video_format: str = Field(default="long_form", pattern="^(long_form|shorts)$")
     source_url: str = Field(default="", max_length=1024)
+    channel_id: str = Field(default="", max_length=120)
+    channel_subscribers: int | None = Field(default=None, ge=0)
 
 
 class NicheEvaluateRequest(BaseModel):
-    """Score a candidate YouTube niche using recorded observations."""
-
     name: str = Field(min_length=1, max_length=200)
     category: str = Field(default="general", max_length=120)
     observations: list[VideoObservationIn] = Field(min_length=1)
-    estimated_competitor_saturation: float = Field(default=50.0, ge=0.0, le=100.0)
-    local_production_feasibility: float = Field(default=75.0, ge=0.0, le=100.0)
+    estimated_competitor_saturation: float | None = Field(default=50.0, ge=0.0, le=100.0)
+    local_production_feasibility: float | None = Field(default=75.0, ge=0.0, le=100.0)
+    originality_potential: float | None = Field(default=70.0, ge=0.0, le=100.0)
     notes: str = Field(default="", max_length=4000)
 
 
 class NicheOut(BaseModel):
-    """Serialized niche candidate record."""
-
     model_config = ConfigDict(from_attributes=True)
 
     id: int
@@ -156,6 +155,10 @@ class NicheOut(BaseModel):
     competition_score: float
     outlier_score: float
     production_fit_score: float
+    consistency_score: float
+    originality_score: float
+    confidence_level: str
+    missing_info_json: str
     total_score: float
     status: str
     evidence_json: str
@@ -165,8 +168,6 @@ class NicheOut(BaseModel):
 
 
 class TopicCreate(BaseModel):
-    """Record a topic idea linked to an evaluated niche."""
-
     niche_id: int | None = None
     title: str = Field(min_length=1, max_length=240)
     hook_angle: str = Field(default="", max_length=2000)
@@ -177,8 +178,6 @@ class TopicCreate(BaseModel):
 
 
 class TopicOut(BaseModel):
-    """Serialized topic idea."""
-
     model_config = ConfigDict(from_attributes=True)
 
     id: int
@@ -193,35 +192,107 @@ class TopicOut(BaseModel):
     created_at: datetime
 
 
-class SourceRecordCreate(BaseModel):
-    """Record a research source for claim verification."""
+# ---------------------------------------------------------------------------
+# Historical Backtesting Schemas
+# ---------------------------------------------------------------------------
 
+
+class BacktestSyntheticCreateRequest(BaseModel):
+    name: str = Field(default="Synthetic Walk-Forward Benchmark (120 Snapshots)", max_length=200)
+    seed: int = 42
+    n_records: int = Field(default=120, ge=20, le=2000)
+
+
+class BacktestDatasetImportRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    format: str = Field(default="json", pattern="^(json|csv)$")
+    records: list[dict[str, Any]] = Field(default_factory=list)
+    csv_text: str = ""
+    is_synthetic: bool = False
+    provenance_note: str = Field(default="User-imported dataset", max_length=2000)
+
+
+class BacktestDatasetOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+    source_type: str
+    is_synthetic: bool
+    record_count: int
+    valid_record_count: int
+    duplicate_count: int
+    missing_field_count: int
+    earliest_timestamp: str
+    latest_timestamp: str
+    provenance_note: str
+    created_at: datetime
+
+
+class BacktestRunRequest(BaseModel):
+    dataset_id: int
+    name: str = Field(default="Opportunity Radar Walk-Forward Evaluation", max_length=200)
+    methodology: str = Field(default="walk_forward", pattern="^(walk_forward|time_split)$")
+    train_fraction: float = Field(default=0.6, ge=0.3, le=0.85)
+    n_folds: int = Field(default=4, ge=2, le=10)
+    top_k: int = Field(default=5, ge=1, le=50)
+    outlier_threshold: float = Field(default=2.5, ge=1.2, le=10.0)
+
+
+class BacktestRunOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    dataset_id: int
+    name: str
+    is_synthetic: bool
+    methodology: str
+    train_fraction: float
+    top_k: int
+    outlier_threshold: float
+    leakage_checks_passed: bool
+    metrics_json: str
+    baselines_json: str
+    sensitivity_json: str
+    created_at: datetime
+
+
+# ---------------------------------------------------------------------------
+# Research Workspace & Provenance Schemas
+# ---------------------------------------------------------------------------
+
+
+class SourceRecordCreate(BaseModel):
     project_id: int | None = None
+    topic_id: int | None = None
     title: str = Field(min_length=1, max_length=255)
     url: str = Field(default="", max_length=1024)
     source_type: str = Field(default="article", pattern="^(article|video|dataset|official|asset|other)$")
+    credibility_score: int = Field(default=80, ge=0, le=100)
+    summary: str = Field(default="", max_length=4000)
+    citation_key: str = Field(default="", max_length=64)
     status: str = Field(default="pending", pattern="^(pending|verified|rejected)$")
     notes: str = Field(default="", max_length=2000)
 
 
 class SourceRecordOut(BaseModel):
-    """Serialized research source."""
-
     model_config = ConfigDict(from_attributes=True)
 
     id: int
     project_id: int | None
+    topic_id: int | None
     title: str
     url: str
     source_type: str
+    credibility_score: int
+    summary: str
+    citation_key: str
     status: str
     notes: str
     created_at: datetime
 
 
 class ClaimVerificationCreate(BaseModel):
-    """Record a factual claim linked to verified source IDs."""
-
     project_id: int | None = None
     claim_text: str = Field(min_length=1, max_length=2000)
     risk_level: str = Field(default="standard", pattern="^(standard|high)$")
@@ -231,8 +302,6 @@ class ClaimVerificationCreate(BaseModel):
 
 
 class ClaimVerificationOut(BaseModel):
-    """Serialized factual claim verification record."""
-
     model_config = ConfigDict(from_attributes=True)
 
     id: int
@@ -246,13 +315,346 @@ class ClaimVerificationOut(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# Resource Control, Multi-Agent & Cloud Sync Schemas
+# Script Studio, Narration, Assets, Timeline, Shorts, Thumbnails, Publishing, Analytics
+# ---------------------------------------------------------------------------
+
+
+class ScriptGenerateRequest(BaseModel):
+    project_id: int | None = None
+    topic_id: int | None = None
+    title: str = Field(min_length=1, max_length=240)
+    topic_summary: str = Field(default="", max_length=4000)
+    script_format: str = Field(default="long_form", pattern="^(long_form|shorts)$")
+    story_structure: str = Field(
+        default="problem_solution",
+        pattern="^(problem_solution|mystery_reveal|case_study|listicle|chronological)$",
+    )
+
+
+class ScriptUpdateRequest(BaseModel):
+    title: str | None = Field(default=None, max_length=240)
+    concept: str | None = None
+    hook_text: str | None = None
+    body_markdown: str | None = None
+    cta_text: str | None = None
+    scenes: list[dict[str, Any]] | None = None
+    status: str | None = None
+
+
+class ScriptOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    project_id: int | None
+    topic_id: int | None
+    title: str
+    concept: str
+    script_format: str
+    story_structure: str
+    hook_text: str
+    body_markdown: str
+    cta_text: str
+    scenes_json: str
+    word_count: int
+    estimated_duration_sec: float
+    quality_score: float
+    status: str
+    created_at: datetime
+    updated_at: datetime
+
+
+class PronunciationCreate(BaseModel):
+    term: str = Field(min_length=1, max_length=120)
+    phonetic_replacement: str = Field(min_length=1, max_length=200)
+    language: str = Field(default="en", max_length=16)
+    notes: str = Field(default="", max_length=500)
+
+
+class PronunciationOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    term: str
+    phonetic_replacement: str
+    language: str
+    notes: str
+    created_at: datetime
+
+
+class NarrationSynthesizeRequest(BaseModel):
+    project_id: int | None = None
+    script_id: int | None = None
+    title: str = Field(default="Narration Take 1", max_length=200)
+    text: str = Field(min_length=1, max_length=20000)
+    voice_name: str = Field(default="", max_length=120)
+    rate: int = Field(default=0, ge=-5, le=5)
+    sync_offset_ms: int = Field(default=0, ge=-5000, le=5000)
+
+
+class NarrationOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    project_id: int | None
+    script_id: int | None
+    title: str
+    engine: str
+    voice_name: str
+    raw_text: str
+    processed_text: str
+    file_path: str
+    duration_seconds: float
+    sample_rate: int
+    sync_offset_ms: int
+    word_timestamps_json: str
+    created_at: datetime
+
+
+class AssetRegisterRequest(BaseModel):
+    project_id: int | None = None
+    asset_name: str = Field(min_length=1, max_length=255)
+    asset_type: str = Field(default="video", pattern="^(video|image|audio|music)$")
+    file_path: str = Field(min_length=1, max_length=1024)
+    source_type: str = Field(default="self_owned", max_length=64)
+    source_reference: str = Field(default="", max_length=1024)
+    license_terms: str = Field(default="Creator Original / All Rights Owned", max_length=255)
+    attribution_text: str = Field(default="", max_length=1000)
+    commercial_use_allowed: bool = True
+    restrictions: str = Field(default="", max_length=1000)
+    rights_verified: bool = True
+
+
+class ProceduralAssetCreateRequest(BaseModel):
+    project_id: int | None = None
+    asset_name: str = Field(min_length=1, max_length=200)
+    kind: str = Field(default="video", pattern="^(video|music)$")
+    duration_sec: float = Field(default=4.0, ge=1.0, le=60.0)
+    color_hex: str = Field(default="1e293b", max_length=8)
+
+
+class AssetOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    project_id: int | None
+    asset_name: str
+    asset_type: str
+    file_path: str
+    duration_seconds: float
+    width: int | None
+    height: int | None
+    source_type: str
+    source_reference: str
+    license_terms: str
+    attribution_text: str
+    commercial_use_allowed: bool
+    restrictions: str
+    rights_verified: bool
+    sha256: str
+    created_at: datetime
+
+
+class TimelineCreateRequest(BaseModel):
+    project_id: int | None = None
+    script_id: int | None = None
+    narration_id: int | None = None
+    name: str = Field(min_length=1, max_length=200)
+    aspect_ratio: str = Field(default="16:9", pattern="^(16:9|9:16)$")
+    export_preset: str = Field(
+        default="youtube_720p_fast",
+        pattern="^(youtube_1080p|youtube_720p_fast|shorts_1080x1920|draft_preview|shorts_draft)$",
+    )
+    bgm_asset_id: int | None = None
+    bgm_volume: float = Field(default=0.14, ge=0.0, le=1.0)
+    subtitles_enabled: bool = True
+    scenes: list[dict[str, Any]] = Field(min_length=1)
+
+
+class TimelineOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    project_id: int | None
+    script_id: int | None
+    narration_id: int | None
+    name: str
+    aspect_ratio: str
+    width: int
+    height: int
+    fps: int
+    bgm_asset_id: int | None
+    bgm_volume: float
+    subtitles_enabled: bool
+    subtitle_srt_path: str
+    export_preset: str
+    scenes_json: str
+    output_video_path: str
+    qa_report_json: str
+    status: str
+    created_at: datetime
+    updated_at: datetime
+
+
+class ShortDetectRequest(BaseModel):
+    project_id: int | None = None
+    source_video_path: str = Field(min_length=1, max_length=1024)
+    script_id: int | None = None
+
+
+class ShortRenderRequest(BaseModel):
+    project_id: int | None = None
+    source_video_path: str = Field(min_length=1, max_length=1024)
+    title: str = Field(min_length=1, max_length=200)
+    start_seconds: float = Field(default=0.0, ge=0.0)
+    end_seconds: float = Field(default=10.0, gt=0.5)
+    caption_text: str = Field(default="", max_length=500)
+    crop_mode: str = Field(default="center", pattern="^(center|blur_pad|top_focus)$")
+    fast_preview: bool = False
+
+
+class ShortOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    project_id: int | None
+    source_video_path: str
+    title: str
+    start_seconds: float
+    end_seconds: float
+    duration_seconds: float
+    hook_score: float
+    interest_reason: str
+    transcript_excerpt: str
+    crop_mode: str
+    subtitle_srt_path: str
+    output_video_path: str
+    status: str
+    created_at: datetime
+
+
+class ThumbnailCreateRequest(BaseModel):
+    project_id: int | None = None
+    title: str = Field(default="Episode Thumbnail", max_length=200)
+    template_name: str = Field(
+        default="high_contrast_split",
+        pattern="^(high_contrast_split|bold_headline|cinematic_badge|minimal_focus)$",
+    )
+    headline_text: str = Field(min_length=1, max_length=120)
+    subheadline_text: str = Field(default="", max_length=160)
+    accent_color: str = Field(default="#38bdf8", max_length=16)
+    background_asset_id: int | None = None
+    crop_focus: str = Field(default="center", pattern="^(center|left|right)$")
+
+
+class ThumbnailOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    project_id: int | None
+    title: str
+    template_name: str
+    headline_text: str
+    subheadline_text: str
+    accent_color: str
+    background_asset_id: int | None
+    crop_focus: str
+    output_image_path: str
+    width: int
+    height: int
+    created_at: datetime
+
+
+class PublishPackageCreateRequest(BaseModel):
+    project_id: int
+    timeline_id: int | None = None
+    thumbnail_id: int | None = None
+    title: str = Field(min_length=1, max_length=100)
+    description: str = Field(default="", max_length=5000)
+    tags: list[str] = Field(default_factory=list)
+    category_id: str = Field(default="27", max_length=16)
+    visibility: str = Field(default="private", pattern="^(private|unlisted|public)$")
+    scheduled_publish_at: str = Field(default="", max_length=64)
+    contains_synthetic_media: bool = False
+    video_path: str = Field(default="", max_length=1024)
+    thumbnail_path: str = Field(default="", max_length=1024)
+    subtitle_path: str = Field(default="", max_length=1024)
+
+
+class HumanApprovalRequest(BaseModel):
+    reviewer_name: str = Field(min_length=1, max_length=120)
+    notes: str = Field(default="Reviewed QA, rights provenance, and metadata.", max_length=2000)
+
+
+class PublishPackageOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    project_id: int
+    timeline_id: int | None
+    thumbnail_id: int | None
+    approval_id: int | None
+    title: str
+    description: str
+    tags_json: str
+    category_id: str
+    visibility: str
+    scheduled_publish_at: str
+    contains_synthetic_media: bool
+    video_path: str
+    thumbnail_path: str
+    subtitle_path: str
+    package_manifest_path: str
+    oauth_configured: bool
+    upload_status: str
+    youtube_video_id: str
+    created_at: datetime
+    updated_at: datetime
+
+
+class AnalyticsSnapshotCreate(BaseModel):
+    project_id: int | None = None
+    youtube_video_id: str = Field(min_length=1, max_length=64)
+    video_title: str = Field(min_length=1, max_length=240)
+    video_format: str = Field(default="long_form", pattern="^(long_form|shorts)$")
+    topic_label: str = Field(default="general", max_length=120)
+    views: int = Field(default=0, ge=0)
+    watch_time_hours: float = Field(default=0.0, ge=0.0)
+    avg_view_duration_sec: float = Field(default=0.0, ge=0.0)
+    avg_percentage_viewed: float | None = Field(default=None, ge=0.0, le=200.0)
+    subscribers_gained: int = 0
+    likes: int = Field(default=0, ge=0)
+    comments: int = Field(default=0, ge=0)
+    ctr_pct: float | None = Field(default=None, ge=0.0, le=100.0)
+    source: str = Field(default="manual_entry", max_length=32)
+
+
+class AnalyticsSnapshotOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    project_id: int | None
+    youtube_video_id: str
+    video_title: str
+    video_format: str
+    topic_label: str
+    views: int
+    watch_time_hours: float
+    avg_view_duration_sec: float
+    avg_percentage_viewed: float | None
+    subscribers_gained: int
+    likes: int
+    comments: int
+    ctr_pct: float | None
+    source: str
+    captured_at: datetime
+
+
+# ---------------------------------------------------------------------------
+# Resource Control, Multi-Agent, Cloud Sync & System Backups
 # ---------------------------------------------------------------------------
 
 
 class ResourceBudgetUpdate(BaseModel):
-    """User-configurable monthly AI unit limits and cloud toggles."""
-
     monthly_unit_budget: float | None = Field(default=None, ge=0.0, le=10000.0)
     warning_threshold_pct: int | None = Field(default=None, ge=10, le=100)
     hard_stop_at_limit: bool | None = None
@@ -263,9 +665,12 @@ class ResourceBudgetUpdate(BaseModel):
     cloud_storage_target: str | None = Field(default=None, max_length=1024)
 
 
-class AgentExecuteRequest(BaseModel):
-    """Invoke one of the 13 logical specialist agent roles."""
+class ColabBundleRequest(BaseModel):
+    task_type: str = Field(default="whisper_batch_transcription", max_length=64)
+    manifest_items: list[str] = Field(default_factory=list)
 
+
+class AgentExecuteRequest(BaseModel):
     role: str = Field(min_length=1, max_length=64)
     task_summary: str = Field(min_length=1, max_length=255)
     payload: dict[str, Any] = Field(default_factory=dict)
@@ -275,8 +680,6 @@ class AgentExecuteRequest(BaseModel):
 
 
 class AgentExecutionRunOut(BaseModel):
-    """Serialized specialist agent execution audit record."""
-
     model_config = ConfigDict(from_attributes=True)
 
     id: int
@@ -294,8 +697,6 @@ class AgentExecutionRunOut(BaseModel):
 
 
 class CloudSyncQueueRequest(BaseModel):
-    """Queue a user-approved archival backup item."""
-
     local_path: str = Field(min_length=1, max_length=1024)
     category: str = Field(
         pattern="^(original_media|research_assets|generated_videos|thumbnails|project_backups|publishing_packages)$"
@@ -305,14 +706,10 @@ class CloudSyncQueueRequest(BaseModel):
 
 
 class CloudSyncRestoreRequest(BaseModel):
-    """Restore a synced backup file to a verified local destination inside data_root."""
-
     destination_path: str = Field(min_length=1, max_length=1024)
 
 
 class CloudSyncRecordOut(BaseModel):
-    """Serialized cloud backup/sync record."""
-
     model_config = ConfigDict(from_attributes=True)
 
     id: int
@@ -330,3 +727,7 @@ class CloudSyncRecordOut(BaseModel):
     error_message: str
     created_at: datetime
     updated_at: datetime
+
+
+class SqliteRestoreRequest(BaseModel):
+    backup_path: str = Field(min_length=1, max_length=1024)

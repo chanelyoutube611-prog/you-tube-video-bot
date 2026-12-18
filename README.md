@@ -1,125 +1,127 @@
 # AI Video Studio
 
-An independent, modular, local-first AI-assisted YouTube production platform designed for a **€0/month additional budget** on standard Windows hardware.
+An independent, modular, local-first AI-assisted YouTube production studio engineered for a **€0/month additional budget** on standard Windows hardware.
 
 ---
 
 ## Project Purpose
 
-AI Video Studio is built to discover high-potential YouTube niches through structured research and evidence—without assuming a pre-selected niche—and streamline end-to-end production of original long-form videos (16:9) and YouTube Shorts (9:16), while keeping **human review and explicit publish approval mandatory** at every release gate.
+AI Video Studio discovers promising YouTube niches through structured evidence and anti-leakage historical backtesting—without assuming a pre-selected niche—and executes the end-to-end production workflow for original long-form videos (`16:9`) and YouTube Shorts (`9:16`), while enforcing **mandatory human review and publish approval** at every release gate.
 
-This repository is completely independent and has no connection to any unrelated project.
-
----
-
-## Main Capabilities (Foundation & Roadmap)
-
-### Implemented Foundation (`v0.1.0`)
-- **FastAPI Backend (`backend/`):** Health diagnostics, project & resumable job CRUD, reference source access assessment, and JSON Edit Plan (EDL) schema & copyright validation.
-- **React + TypeScript Dashboard (`frontend/`):** Live backend health, storage/governance overview, project & resumable job manager, and video reference URL inspector.
-- **SQLite Persistence (`database/`):** WAL-mode SQLite schema on `D:\ai-video-studio-data\db\` for projects, resumable processing jobs with checkpoints, asset rights provenance, and human publish approvals.
-- **Integrated `video-reference-analyzer` Module & Skill:** Reusable Python interface (`video_reference_analyzer`) implementing `inspect_source`, `extract_metadata` (`ffprobe`), `sample_frames` (`ffmpeg`), `transcribe` (`faster-whisper` CPU `int8`), and `validate_edit_plan` (`edit-plan.schema.json`), synced with the Antigravity skill in `.agents/skills/video-reference-analyzer/`.
-- **Governance Guardrails (`config/`, `intelligence/`, `publishing/`):** Zero-cost defaults (`AI_PROVIDER=manual`), hard-blocked automatic publishing (`ALLOW_AUTO_PUBLISH=false`), and strict `.gitignore` protection for this public repository.
-
-### Planned 21-Stage Workflow Roadmap
-1. AI-driven niche discovery, audience demand research, and competitor/content-gap analysis (`intelligence/`)
-2. Topic discovery/scoring, original video ideas, scripts, hooks, and storyboards (`content/`)
-3. Video reference analysis, reusable recipes, and format presets (`video-reference-analyzer/`)
-4. Rights-cleared media sourcing and thumbnail generation (`media/`)
-5. Optional local CPU AI narration (`piper-tts`) and personal voice recordings (`voice/`)
-6. Deterministic 16:9 long-form and 9:16 Shorts rendering with automatic local subtitles (`editor/`, `shorts/`)
-7. Quality assurance checks, metadata packaging, and human-approved publishing (`publishing/`)
-8. YouTube performance analytics and data-driven iteration (`analytics/`)
+This repository (`D:\ai-video-studio`, remote `https://github.com/chanelyoutube611-prog/you-tube-video-bot.git`) is completely independent and has no connection to any unrelated software or project.
 
 ---
 
-## Architecture
+## Verified Capabilities (`v1.0.0`)
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the complete module map, SQLite data model, and private storage separation.
+### 1. 16-Page Dark Cinematic Studio Frontend (`frontend/`)
+1. **Overview Dashboard:** Real-time SQLite project/render telemetry, 16-stage workflow tracker, storage & budget snapshots, and quick project creation.
+2. **Opportunity Radar:** Evidence-based 9-factor niche & outlier discovery (`views/channel_median` is treated as a discovery signal, never proof of profitability) with confidence and missing-data disclosures.
+3. **Historical Backtesting Dashboard:** Point-in-time (`PointInTimeFeatureRow`) walk-forward and chronological split evaluation comparing Opportunity Radar against Random and Simple Views/Median baselines (`Precision@K`, `Recall@K`, `NDCG@K`, `Spearman`, `FPR`, stability, and weight sensitivity), clearly separating labelled synthetic benchmarks from user-imported CSV/JSON historical snapshots.
+4. **Research Workspace:** Topic queries, source credibility scoring, extracted factual claims, verification tracking, and citation management.
+5. **Script Studio:** 5 storytelling structures, original hooks, scene-by-scene scripts with visual/B-roll directions, manual editing, and deterministic Script Doctor scoring.
+6. **Video Reference Analyzer:** Integrated `video_reference_analyzer` Python package + Antigravity skill supporting uploaded local videos and public reference metadata, `PySceneDetect` shot detection, `faster-whisper` CPU `int8` transcripts, timestamped Markdown reports, and JSON recipes.
+7. **Video Production Studio:** Multi-scene `16:9` and `9:16` timeline builder, lower-third & safe-margin Pillow RGBA overlays, narration + background music mixing, FFmpeg Quick Sync (`h264_qsv`) / `libx264` rendering, job cancellation, post-render `ffprobe` + full-frame decode + A/V sync QA, and HTML5 video preview.
+8. **AI Narration Studio:** Zero-cost offline Windows SAPI (`System.Speech`) WAV synthesis, personal voice recording upload, custom pronunciation dictionary, `.srt` caption generation, and live audio preview.
+9. **Shorts Factory:** Candidate segment detection, hook scoring, `9:16` vertical reframing (`blur_pad`, `center`, `top_focus`), safe-margin captions, and standalone MP4 + `.srt` export.
+10. **Thumbnail Studio:** 4 deterministic `1280x720` Pillow brand templates (`high_contrast_split`, `minimal_authority`, `curiosity_spotlight`, `comparison_versus`) with instant PNG preview.
+11. **Asset Library:** Provenance & licensing ledger (`commercial_use_allowed`, attribution, restrictions) blocking uncleared reference footage from entering renders.
+12. **Publishing Center:** YouTube SEO metadata validation, package manifest builder, OAuth client-secret status check, and mandatory **Human Publish Approval Gate** (`ALLOW_AUTO_PUBLISH=false` invariant).
+13. **YouTube Analytics:** Channel performance snapshots, Long-Form vs. Shorts comparison, and topic leaderboard with local SQLite caching.
+14. **AI Agents Control Center:** 13 logical specialist agent roles routed across deterministic Python (`0` units), local CPU (`0` units), and budget-guarded AI tiers with SHA-256 deduplication caching.
+15. **Resource & Usage Monitor:** Live CPU/RAM/disk telemetry, Google AI Pro 200-unit monthly budget tracking (estimated vs. actual recorded separately, 80% warning, 100% hard-stop), optional Google Colab batch `.ipynb` export, and user-controlled archival sync (`local_mirror` / `google_drive`).
+16. **System Health & Settings:** Runtime dependency doctor (`ffmpeg`, `ffprobe`, Windows SAPI, Quick Sync, skill SHA-256 parity) and online SQLite WAL backup/restore.
+
+---
+
+## Architecture & Storage Isolation
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/DATABASE_SCHEMA.md](docs/DATABASE_SCHEMA.md) for the full 23-table SQLite schema and module boundaries.
 
 | Location | Purpose | Version Controlled? |
 | :--- | :--- | :--- |
-| `D:\ai-video-studio\` | Source code, tests, docs, `.agents/skills/`, config templates, small presets | **Yes** (`main` branch) |
-| `D:\ai-video-studio-data\` | Uploaded footage, personal voice recordings, renders, temp frames, AI model caches, SQLite DB | **No (Strictly Outside Git)** |
+| `D:\ai-video-studio\` | Application source code, tests, docs, `.agents/skills/`, config templates, small presets | **Yes** (`main` branch) |
+| `D:\ai-video-studio-data\` | Uploaded footage, personal voice recordings, renders, temp frames, AI model caches, SQLite DB & backups | **No (Strictly Outside Git)** |
 
 ---
 
 ## Installation
 
-See [docs/INSTALLATION.md](docs/INSTALLATION.md) for full Windows setup instructions.
+See [docs/INSTALLATION.md](docs/INSTALLATION.md) for full Windows setup details.
 
-Quick summary:
 ```powershell
-cd D:\ai-video-studio
+Set-Location "D:\ai-video-studio"
 py -3.12 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+& "D:\ai-video-studio\.venv\Scripts\python.exe" -m pip install -e ".[dev]"
 
-cd D:\ai-video-studio\frontend
-npm.cmd install
+Set-Location "D:\ai-video-studio\frontend"
+& npm.cmd install
 ```
 
 ---
 
 ## Running Frontend & Backend
 
-**Backend (FastAPI on `http://127.0.0.1:8000`):**
+**Terminal 1 — FastAPI Backend (`http://127.0.0.1:8000`):**
 ```powershell
-cd D:\ai-video-studio
-.\.venv\Scripts\uvicorn.exe backend.main:app --host 127.0.0.1 --port 8000 --reload
+Set-Location "D:\ai-video-studio"
+& "D:\ai-video-studio\.venv\Scripts\uvicorn.exe" backend.main:app --host 127.0.0.1 --port 8000
 ```
 
-**Frontend (Vite + React on `http://127.0.0.1:5173`):**
+**Terminal 2 — Vite + React Studio UI (`http://127.0.0.1:5173`):**
 ```powershell
-cd D:\ai-video-studio\frontend
-npm.cmd run dev
+Set-Location "D:\ai-video-studio\frontend"
+& npm.cmd run dev
 ```
 
----
-
-## Storage Configuration
-
-Copy `.env.example` to `.env` (never committed) if you want custom paths. By default, all heavy directories and HuggingFace/Whisper model caches route to `D:\ai-video-studio-data\`:
-
-- `D:\ai-video-studio-data\media-sources`
-- `D:\ai-video-studio-data\recordings`
-- `D:\ai-video-studio-data\renders`
-- `D:\ai-video-studio-data\temp`
-- `D:\ai-video-studio-data\models` (`huggingface/`, `whisper/`, `tts/`)
-- `D:\ai-video-studio-data\db\ai_video_studio.db`
+Open **`http://127.0.0.1:5173`** in your browser.
 
 ---
 
 ## Testing
 
 ```powershell
-# Backend, skill integrity, .gitignore protection, synthetic FFmpeg/FFprobe suite
-cd D:\ai-video-studio
-.\.venv\Scripts\pytest.exe
+# Full Python test suite (61 tests: API, 23-table DB, skill parity, rendering, Shorts, thumbnails, backtest, budget, security)
+Set-Location "D:\ai-video-studio"
+& "D:\ai-video-studio\.venv\Scripts\pytest.exe" -v
 
-# Frontend TypeScript check & production build
-cd D:\ai-video-studio\frontend
-npm.cmd run build
+# Frontend TypeScript check, navigation/workflow tests, and production bundle build
+Set-Location "D:\ai-video-studio\frontend"
+& npm.cmd run typecheck
+& npm.cmd test
+& npm.cmd run build
 ```
 
 ---
 
 ## Current Limitations
 
-- **Zero Paid APIs:** Google AI Pro covers interactive Antigravity usage and does not include unlimited standalone Gemini API quota. Backend intelligence defaults to interactive Antigravity workflows (`AI_PROVIDER=manual`).
-- **CPU-Only Local AI:** Target machine has Intel Iris Xe (no NVIDIA CUDA). `faster-whisper` runs on CPU `int8` (`base`/`small` models recommended), and local TTS (`piper-tts`) is optional (`pip install -e ".[voice]"`).
-- **Platform Access Controls:** Instagram, Facebook, and restricted YouTube links cannot be scraped or bypassed; authorized metadata/exports or user-uploaded files are required.
-- **Pending Transfers:** Prior reference reports (`video_reference_analysis_kgycqNmuw30.md`, `video_reference_analysis_w2prXlnrCA8.md`) and presets (`hybrid-editing-recipe.json`, `long-form-preset.json`, `shorts-preset.json`, `editing-style-guide.md`) still need to be transferred into `video-reference-analyzer/`.
+See [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) for full details:
+- **Zero Paid APIs:** Google AI Pro covers interactive Antigravity usage and does not grant unlimited standalone Gemini Developer API quota (`AI_PROVIDER=manual` default; billing is never enabled).
+- **Interactive Cloud GPU & Unconnected Drive:** Google Colab (reported 96 GB GPU) is an interactive notebook runtime with session timeouts (integrated via exported batch `.ipynb` notebooks, not assumed to be an always-on server). Google Drive OAuth / Drive for Desktop is not pre-connected on this machine (`local_mirror` archival works offline immediately).
+- **Hardware Profile:** Intel Core i7-1185G7 + 16 GB RAM + Intel Iris Xe (no NVIDIA CUDA). Local transcription uses `faster-whisper` CPU `int8`, and offline TTS uses built-in Windows SAPI (`piper-tts` optional).
+- **Pending Manual File Transfers:** Six historical files from the previous laptop (`video_reference_analysis_kgycqNmuw30.md`, `video_reference_analysis_w2prXlnrCA8.md`, `hybrid-editing-recipe.json`, `editing-style-guide.md`, `long-form-preset.json`, `shorts-preset.json`) await manual transfer per [docs/RESOURCE_TRANSFER_CHECKLIST.md](docs/RESOURCE_TRANSFER_CHECKLIST.md).
 
 ---
 
 ## Documentation Index
 
-- [docs/PREINSTALLATION_AUDIT.md](docs/PREINSTALLATION_AUDIT.md) — Hardware, software, compatibility & disk audit
-- [docs/ENVIRONMENT_SETUP_REPORT.md](docs/ENVIRONMENT_SETUP_REPORT.md) — Installed versions, verification results & remaining actions
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — Modular system architecture & storage boundaries
-- [docs/INSTALLATION.md](docs/INSTALLATION.md) — Setup, runtime & testing instructions
-- [docs/GIT_WORKFLOW.md](docs/GIT_WORKFLOW.md) — Branching, public repo hygiene & GitHub Desktop notes
-- [docs/SECURITY.md](docs/SECURITY.md) — Secret protection, copyright provenance & publish approval governance
-- [docs/GITHUB_PROJECT_RESEARCH.md](docs/GITHUB_PROJECT_RESEARCH.md) — Technical evaluation & ranking of open-source references
-- [docs/RESOURCE_TRANSFER_CHECKLIST.md](docs/RESOURCE_TRANSFER_CHECKLIST.md) — Checklist for transferring 6 missing reports/presets
-- [docs/GOOGLE_AI_PRO_OPTIMIZATION.md](docs/GOOGLE_AI_PRO_OPTIMIZATION.md) — Verified vs. reported Google AI Pro benefits, 200-unit budget & 13-role agent orchestration
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — Modular system architecture, 16-stage workflow & storage isolation
+- [docs/IMPLEMENTATION_REPORT.md](docs/IMPLEMENTATION_REPORT.md) — Complete engineering report across backend, frontend, agents, rendering & backtesting
+- [docs/API_REFERENCE.md](docs/API_REFERENCE.md) — REST API endpoint catalog
+- [docs/DATABASE_SCHEMA.md](docs/DATABASE_SCHEMA.md) — 23-table SQLite WAL schema & safe migrations
+- [docs/VIDEO_PIPELINE.md](docs/VIDEO_PIPELINE.md) — FFmpeg `16:9` & `9:16` rendering, Windows SAPI narration, Shorts & QA verification
+- [docs/OPPORTUNITY_RADAR.md](docs/OPPORTUNITY_RADAR.md) — 9-factor niche discovery & confidence scoring methodology
+- [docs/OPPORTUNITY_RADAR_BACKTEST_REPORT.md](docs/OPPORTUNITY_RADAR_BACKTEST_REPORT.md) — Anti-leakage historical backtesting methodology, baselines & reproducible results
+- [docs/GOOGLE_AI_PRO_OPTIMIZATION.md](docs/GOOGLE_AI_PRO_OPTIMIZATION.md) — 200-unit budget guardrails, 13 logical agents, Colab batch export & archival sync
+- [docs/PROVENANCE_AND_LICENSING.md](docs/PROVENANCE_AND_LICENSING.md) — Copyright governance, asset rights ledger & human approval gate
+- [docs/SECURITY.md](docs/SECURITY.md) — Path traversal defense, safe subprocess execution, zero-PII & secret protection
+- [docs/TEST_REPORT.md](docs/TEST_REPORT.md) — Automated test suite, real FFmpeg render telemetry & live UI verification results
+- [docs/USER_GUIDE.md](docs/USER_GUIDE.md) — End-to-end operator guide for all 16 Studio pages
+- [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) — Hardware, platform access, quota & external credential boundaries
+- [docs/PREINSTALLATION_AUDIT.md](docs/PREINSTALLATION_AUDIT.md) — Hardware, software & compatibility audit
+- [docs/ENVIRONMENT_SETUP_REPORT.md](docs/ENVIRONMENT_SETUP_REPORT.md) — Toolchain versions & baseline verification
+- [docs/INSTALLATION.md](docs/INSTALLATION.md) — Windows installation & environment configuration
+- [docs/GIT_WORKFLOW.md](docs/GIT_WORKFLOW.md) — Public repository hygiene & Git workflow
+- [docs/GITHUB_PROJECT_RESEARCH.md](docs/GITHUB_PROJECT_RESEARCH.md) — Technical evaluation of open-source video automation references
+- [docs/RESOURCE_TRANSFER_CHECKLIST.md](docs/RESOURCE_TRANSFER_CHECKLIST.md) — Checklist for transferring 6 historical reports/presets

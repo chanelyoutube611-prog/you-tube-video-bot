@@ -6,10 +6,75 @@ subscription benefits that require interactive authentication or explicit setup.
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 from config.doctor import read_local_hardware_snapshot
 from config.settings import Settings
+
+
+def export_colab_batch_notebook(
+    output_dir: Path,
+    *,
+    task_type: str = "whisper_batch_transcription",
+    manifest_items: list[str] | None = None,
+) -> dict[str, Any]:
+    """Generate a self-contained `.ipynb` notebook bundle for optional user-triggered
+    Google Colab GPU execution (never assumes Colab is an always-on headless server).
+    """
+    import json
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+    nb_path = output_dir / f"ai_video_studio_colab_{task_type}.ipynb"
+    items_list = manifest_items or ["sample_long_archive.mp4"]
+
+    notebook = {
+        "nbformat": 4,
+        "nbformat_minor": 5,
+        "metadata": {
+            "kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
+            "accelerator": "GPU",
+        },
+        "cells": [
+            {
+                "cell_type": "markdown",
+                "metadata": {},
+                "source": [
+                    "# AI Video Studio — Optional Google Colab GPU Batch Runner\n",
+                    "Run this notebook interactively under your Google AI Pro account only for heavy GPU batches. ",
+                    "Check your Colab compute unit balance before selecting high-VRAM GPUs.\n",
+                ],
+            },
+            {
+                "cell_type": "code",
+                "execution_count": None,
+                "metadata": {},
+                "outputs": [],
+                "source": [
+                    "!nvidia-smi\n",
+                    "!pip install -q faster-whisper scenedetect[opencv]\n",
+                ],
+            },
+            {
+                "cell_type": "code",
+                "execution_count": None,
+                "metadata": {},
+                "outputs": [],
+                "source": [
+                    "import json\n",
+                    f"BATCH_ITEMS = {json.dumps(items_list)}\n",
+                    "print('Ready to process user-uploaded batch items:', BATCH_ITEMS)\n",
+                ],
+            },
+        ],
+    }
+    nb_path.write_text(json.dumps(notebook, indent=2), encoding="utf-8")
+    return {
+        "notebook_path": str(nb_path.resolve()),
+        "task_type": task_type,
+        "item_count": len(items_list),
+        "execution_mode": "user_triggered_interactive_colab",
+    }
 
 
 def build_google_ai_pro_profile(
