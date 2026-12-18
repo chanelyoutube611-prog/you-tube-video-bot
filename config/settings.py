@@ -25,7 +25,7 @@ class Settings(BaseSettings):
 
     # Application
     app_name: str = "AI Video Studio"
-    app_version: str = "0.1.0"
+    app_version: str = "1.1.0"
     app_env: str = "development"
     app_host: str = "127.0.0.1"
     app_port: int = 8000
@@ -116,7 +116,7 @@ class Settings(BaseSettings):
                 if reg_parts:
                     existing = os.environ.get("PATH", "")
                     os.environ["PATH"] = os.pathsep.join([existing, *reg_parts])
-            except Exception:
+            except OSError:
                 pass
 
         return {k: str(v) for k, v in dirs.items()}

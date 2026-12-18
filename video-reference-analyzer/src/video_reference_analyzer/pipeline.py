@@ -253,7 +253,7 @@ def _derive_recipe_and_blueprint(
             "# Evidence-Based Video Reference Analysis Report",
             "",
             "## 1. Access & Evidence Summary",
-            f"- **Source Type:** Local authorized media file (`ffprobe` + `PySceneDetect` + `FFmpeg` frames)",
+            "- **Source Type:** Local authorized media file (`ffprobe` + `PySceneDetect` + `FFmpeg` frames)",
             f"- **Duration:** {metadata.duration_seconds}s · **Resolution:** {metadata.width}x{metadata.height} ({metadata.aspect_ratio})",
             f"- **Audio Present:** {metadata.has_audio} ({metadata.audio_codec or 'none'})",
             "",

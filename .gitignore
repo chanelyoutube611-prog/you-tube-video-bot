@@ -123,3 +123,7 @@ desktop.ini
 .idea/
 *.swp
 *.swo
+
+# --- Generated Local Launchers & Shortcuts ---
+start-studio.cmd
+*.lnk

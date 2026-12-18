@@ -147,7 +147,7 @@ def generate_structured_script(
             }
         )
 
-    body_lines = [f"# {clean_title}", "", f"**Concept:** {context_line}", "", f"## Opening Hook", hook_text, ""]
+    body_lines = [f"# {clean_title}", "", f"**Concept:** {context_line}", "", "## Opening Hook", hook_text, ""]
     for sc in scenes:
         body_lines.extend(
             [

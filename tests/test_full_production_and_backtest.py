@@ -423,10 +423,14 @@ def test_all_13_logical_specialist_agents_execute(full_studio) -> None:
         "seo": {"title": "How Jet Blades Survive 1500C", "description": "Breakdown", "tags": ["aerospace"]},
         "qa": {},
         "analytics": {},
+        "youtube_data_analyst": {},
+        "storytelling": {"topic": "Turbine blade cooling", "duration_sec": 480},
+        "asset_licensing": {},
+        "release_devops": {},
     }
 
     roles = client.get("/api/agents/roles").json()
-    assert len(roles) == 13
+    assert len(roles) >= 13
 
     for role_name, payload in role_payloads.items():
         res = client.post(

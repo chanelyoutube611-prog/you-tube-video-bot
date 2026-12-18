@@ -30,6 +30,7 @@ All 16 routes are implemented in React 19 + TypeScript + Vite 6 (`frontend/src/A
 | 14 | `resources` | **Resource & Usage Monitor** | 200-unit monthly budget guard (80% warning, 100% hard-stop), verified vs. reported Google AI Pro entitlements, Colab `.ipynb` exporter & user-approved cloud archival sync |
 | 15 | `system` | **System Health & Settings** | 8-check Environment Doctor, active job cancellation & online WAL-safe SQLite backup/restore |
 | 16 | `backtesting` | **Historical Backtesting** | Anti-leakage `walk_forward` & `time_split` engine comparing Random, Views/Median & Opportunity Radar baselines on synthetic or imported CSV/JSON snapshots |
+| 17 | `prompt-studio` | **Prompt Studio (`v1.1`)** | 21-category YouTube prompt library, 6 standard live variables, versioning & restore, deterministic rubric test, A/B comparison, 10-stage human-approved production chains, 5 model exports, Agent Instruction Generator, JSON import/export, plus Whisper/OAuth/Transfer Hub |
 
 ---
 

@@ -40,6 +40,7 @@ from backend.schemas import (
     CloudSyncRecordOut,
     CloudSyncRestoreRequest,
     ColabBundleRequest,
+    ColabImportRequest,
     EditPlanValidationRequest,
     HumanApprovalRequest,
     JobCreate,
@@ -50,16 +51,32 @@ from backend.schemas import (
     NarrationSynthesizeRequest,
     NicheEvaluateRequest,
     NicheOut,
+    OAuthCallbackRequest,
+    OAuthStartRequest,
     ProceduralAssetCreateRequest,
     ProjectCreate,
     ProjectOut,
     ProjectUpdate,
+    PromptChainOut,
+    PromptChainRunCreateRequest,
+    PromptChainRunOut,
+    PromptChainStageUpdateRequest,
+    PromptCompareRequest,
+    PromptModelExportRequest,
+    PromptPreviewRequest,
+    PromptTemplateCreateRequest,
+    PromptTemplateOut,
+    PromptTemplateUpdateRequest,
+    PromptTestRequest,
+    PromptUsageLogOut,
+    PromptVersionOut,
     PronunciationCreate,
     PronunciationOut,
     PublishPackageCreateRequest,
     PublishPackageOut,
     ReferenceAnalysisOut,
     ReferenceInspectRequest,
+    ReferenceTransferTextImportRequest,
     ResourceBudgetUpdate,
     ScriptGenerateRequest,
     ScriptOut,
@@ -76,9 +93,24 @@ from backend.schemas import (
     TimelineOut,
     TopicCreate,
     TopicOut,
+    WhisperTranscribeRequest,
+    YouTubeAnalyticsSyncRequest,
+    YouTubeHistoricalImportRequest,
+    AgentInstructionGenerateRequest,
 )
 from config.doctor import read_local_hardware_snapshot, run_environment_doctor
-from config.resources import build_google_ai_pro_profile, export_colab_batch_notebook
+from config.oauth import (
+    ensure_valid_access_token,
+    exchange_oauth_code,
+    get_oauth_status,
+    revoke_oauth_token,
+    start_oauth_flow,
+)
+from config.resources import (
+    build_google_ai_pro_profile,
+    export_colab_batch_notebook,
+    import_colab_results_bundle,
+)
 from config.settings import Settings, get_settings
 from content.scripts import generate_structured_script, score_script_quality
 from database.backup import create_sqlite_backup, list_sqlite_backups, restore_sqlite_backup
@@ -96,6 +128,11 @@ from database.models import (
     NicheCandidate,
     ProcessingJob,
     Project,
+    PromptChain,
+    PromptChainRun,
+    PromptTemplate,
+    PromptUsageLog,
+    PromptVersion,
     PronunciationEntry,
     PublishApproval,
     PublishPackage,
@@ -138,6 +175,31 @@ from publishing.packages import (
     inspect_youtube_oauth_status,
     validate_publish_metadata,
 )
+from publishing.youtube_api import (
+    YouTubeApiClient,
+    import_real_youtube_historical_dataset,
+    prepare_approved_youtube_upload,
+    sync_authorized_youtube_analytics,
+)
+from prompts import (
+    BUILTIN_PROMPT_CATEGORIES,
+    MODEL_PROFILES,
+    STANDARD_PROMPT_VARIABLES,
+    advance_or_edit_chain_stage,
+    compare_prompts,
+    create_or_update_template,
+    evaluate_prompt_quality,
+    export_prompt_for_model,
+    export_prompt_library_json,
+    generate_agent_instructions,
+    import_prompt_library_json,
+    render_prompt_template,
+    restore_template_version,
+    seed_builtin_prompts_and_chains,
+    start_chain_run,
+    test_prompt_execution,
+)
+from prompts.library import STANDARD_DEFAULTS
 from shorts.factory import detect_short_candidates, render_vertical_short, score_short_hook
 from video_reference_analyzer import (
     AccessReport,
@@ -145,6 +207,8 @@ from video_reference_analyzer import (
     SkillManifestStatus,
     ValidationReport,
     compute_file_sha256,
+    get_transfer_checklist_status,
+    import_transferred_resource,
     inspect_source,
     load_skill_manifest,
     run_local_reference_pipeline,
@@ -156,6 +220,12 @@ from voice.narration import (
     list_local_voices,
     probe_audio_file,
     synthesize_local_narration,
+)
+from voice.whisper_manager import (
+    download_whisper_model,
+    list_whisper_models,
+    request_whisper_download_cancel,
+    transcribe_long_form_media,
 )
 
 
@@ -203,7 +273,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app_instance.state.settings = app_settings
         app_instance.state.storage_paths = storage_paths
         app_instance.state.engine = engine
-        app_instance.state.session_factory = create_session_factory(engine)
+        session_factory = create_session_factory(engine)
+        app_instance.state.session_factory = session_factory
+        with session_factory() as startup_db:
+            seed_builtin_prompts_and_chains(startup_db)
         app_instance.state.logger = logger
         logger.info("AI Video Studio backend initialized (env=%s)", app_settings.app_env)
         try:
@@ -1854,6 +1927,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 category=payload.category,
                 project_id=payload.project_id,
                 user_approved=payload.user_approved,
+                conflict_policy=payload.conflict_policy,
             )
         except PermissionError as exc:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
@@ -1861,8 +1935,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
     @app_instance.post("/api/cloud/sync/run", response_model=list[CloudSyncRecordOut])
-    def cloud_sync_run(db: Session = Depends(_get_db)) -> list[CloudSyncRecord]:
-        return run_pending_sync(db)
+    def cloud_sync_run(
+        request: Request, db: Session = Depends(_get_db)
+    ) -> list[CloudSyncRecord]:
+        return run_pending_sync(db, settings=request.app.state.settings)
 
     @app_instance.post("/api/cloud/restore/{sync_id}")
     def cloud_sync_restore(
@@ -1874,7 +1950,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         cfg: Settings = request.app.state.settings
         safe_dest = _assert_inside_data_root(Path(payload.destination_path), cfg.data_root)
         try:
-            return restore_synced_item(db, sync_id=sync_id, destination_path=safe_dest)
+            return restore_synced_item(
+                db, sync_id=sync_id, destination_path=safe_dest, settings=cfg
+            )
         except (FileNotFoundError, RuntimeError, IOError) as exc:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
@@ -1896,6 +1974,522 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return restore_sqlite_backup(safe_backup, cfg.db_path)
         except (FileNotFoundError, RuntimeError) as exc:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+    # ------------------------------------------------------------------
+    # v1.1 OAuth 2.0 PKCE (Google Drive & YouTube)
+    # ------------------------------------------------------------------
+
+    @app_instance.get("/api/oauth/{service}/status")
+    def oauth_service_status(service: str, request: Request) -> dict[str, Any]:
+        cfg: Settings = request.app.state.settings
+        try:
+            return get_oauth_status(cfg.data_root, service)
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+    @app_instance.post("/api/oauth/{service}/start")
+    def oauth_service_start(
+        service: str, payload: OAuthStartRequest, request: Request
+    ) -> dict[str, Any]:
+        cfg: Settings = request.app.state.settings
+        try:
+            return start_oauth_flow(
+                cfg.data_root,
+                service,
+                redirect_uri=payload.redirect_uri,
+                include_upload_scope=payload.include_upload_scope,
+            )
+        except (ValueError, FileNotFoundError) as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+    @app_instance.post("/api/oauth/{service}/callback")
+    def oauth_service_callback(
+        service: str, payload: OAuthCallbackRequest, request: Request
+    ) -> dict[str, Any]:
+        cfg: Settings = request.app.state.settings
+        try:
+            return exchange_oauth_code(
+                cfg.data_root, service, code=payload.code, state=payload.state
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+        except (ValueError, FileNotFoundError, RuntimeError) as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+    @app_instance.post("/api/oauth/{service}/revoke")
+    def oauth_service_revoke(service: str, request: Request) -> dict[str, Any]:
+        cfg: Settings = request.app.state.settings
+        try:
+            return revoke_oauth_token(cfg.data_root, service)
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+    # ------------------------------------------------------------------
+    # v1.1 YouTube Data API v3, Analytics Sync & Real Historical Backtests
+    # ------------------------------------------------------------------
+
+    @app_instance.get("/api/youtube/channel")
+    def youtube_channel_info(request: Request) -> dict[str, Any]:
+        cfg: Settings = request.app.state.settings
+        try:
+            tok = ensure_valid_access_token(cfg.data_root, "youtube")
+            return YouTubeApiClient(tok).get_my_channel_info()
+        except PermissionError as exc:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+        except Exception as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+    @app_instance.post("/api/youtube/sync-analytics")
+    def youtube_sync_analytics(
+        payload: YouTubeAnalyticsSyncRequest,
+        request: Request,
+        db: Session = Depends(_get_db),
+    ) -> dict[str, Any]:
+        cfg: Settings = request.app.state.settings
+        try:
+            return sync_authorized_youtube_analytics(
+                db,
+                cfg.data_root,
+                start_date=payload.start_date,
+                end_date=payload.end_date,
+                project_id=payload.project_id,
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+        except Exception as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+    @app_instance.post("/api/youtube/import-historical", status_code=status.HTTP_201_CREATED)
+    def youtube_import_historical(
+        payload: YouTubeHistoricalImportRequest, db: Session = Depends(_get_db)
+    ) -> dict[str, Any]:
+        try:
+            return import_real_youtube_historical_dataset(
+                db,
+                name=payload.name,
+                snapshots=payload.snapshots,
+                provenance_note=payload.provenance_note,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+    @app_instance.post("/api/publishing/packages/{package_id}/prepare-upload")
+    def youtube_prepare_upload(
+        package_id: int,
+        request: Request,
+        db: Session = Depends(_get_db),
+    ) -> dict[str, Any]:
+        cfg: Settings = request.app.state.settings
+        try:
+            return prepare_approved_youtube_upload(
+                db, cfg.data_root, package_id=package_id, execute_remote_init=False
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+        except (FileNotFoundError, ValueError) as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+    # ------------------------------------------------------------------
+    # v1.1 Whisper CPU INT8 Model Manager & Long-Form Subtitles
+    # ------------------------------------------------------------------
+
+    @app_instance.get("/api/whisper/models")
+    def whisper_models_list(
+        request: Request, db: Session = Depends(_get_db)
+    ) -> list[dict[str, Any]]:
+        return list_whisper_models(db, request.app.state.settings)
+
+    @app_instance.post("/api/whisper/models/{model_size}/download")
+    def whisper_model_download(
+        model_size: str, request: Request, db: Session = Depends(_get_db)
+    ) -> dict[str, Any]:
+        try:
+            return download_whisper_model(db, request.app.state.settings, model_size=model_size)
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+        except Exception as exc:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail=f"Whisper model download failed: {exc}",
+            ) from exc
+
+    @app_instance.post("/api/whisper/models/{model_size}/cancel")
+    def whisper_model_cancel(model_size: str, db: Session = Depends(_get_db)) -> dict[str, Any]:
+        try:
+            return request_whisper_download_cancel(db, model_size)
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+    @app_instance.post("/api/whisper/transcribe")
+    def whisper_transcribe(
+        payload: WhisperTranscribeRequest, request: Request
+    ) -> dict[str, Any]:
+        cfg: Settings = request.app.state.settings
+        safe_media = _assert_inside_data_root(Path(payload.media_path), cfg.data_root)
+        try:
+            return transcribe_long_form_media(
+                safe_media,
+                cfg,
+                model_size=payload.model_size,
+                language=payload.language,
+                fallback_script_text=payload.fallback_script_text,
+            )
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+    # ------------------------------------------------------------------
+    # v1.1 Colab Return-Bundle Import & Reference Resource Transfer
+    # ------------------------------------------------------------------
+
+    @app_instance.post("/api/resources/colab-import", status_code=status.HTTP_201_CREATED)
+    def colab_import_results(
+        payload: ColabImportRequest, db: Session = Depends(_get_db)
+    ) -> dict[str, Any]:
+        try:
+            return import_colab_results_bundle(
+                db, payload.bundle, project_id=payload.project_id
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+    @app_instance.get("/api/references/transfer-status")
+    def references_transfer_status() -> dict[str, Any]:
+        repo_root = Path(__file__).resolve().parents[1]
+        return get_transfer_checklist_status(repo_root)
+
+    @app_instance.post("/api/references/transfer-import", status_code=status.HTTP_201_CREATED)
+    def references_transfer_import(payload: ReferenceTransferTextImportRequest) -> dict[str, Any]:
+        repo_root = Path(__file__).resolve().parents[1]
+        try:
+            return import_transferred_resource(
+                repo_root,
+                filename=payload.filename,
+                raw_bytes=payload.content.encode("utf-8"),
+                sanitize_pii=payload.sanitize_pii,
+            )
+        except (ValueError, json.JSONDecodeError) as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+    @app_instance.post("/api/references/transfer-upload", status_code=status.HTTP_201_CREATED)
+    async def references_transfer_upload(
+        file: UploadFile = File(...),
+        sanitize_pii: bool = Form(True),
+    ) -> dict[str, Any]:
+        repo_root = Path(__file__).resolve().parents[1]
+        raw = await file.read()
+        try:
+            return import_transferred_resource(
+                repo_root,
+                filename=file.filename or "",
+                raw_bytes=raw,
+                sanitize_pii=sanitize_pii,
+            )
+        except (ValueError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+    # ------------------------------------------------------------------
+    # v1.1 Prompt Studio REST API
+    # ------------------------------------------------------------------
+
+    @app_instance.get("/api/prompts/metadata")
+    def prompts_metadata() -> dict[str, Any]:
+        return {
+            "categories": BUILTIN_PROMPT_CATEGORIES,
+            "standard_variables": list(STANDARD_PROMPT_VARIABLES),
+            "standard_defaults": STANDARD_DEFAULTS,
+            "model_profiles": list(MODEL_PROFILES.values()),
+        }
+
+    @app_instance.get("/api/prompts/templates", response_model=list[PromptTemplateOut])
+    def prompts_list_templates(
+        category: str | None = Query(default=None),
+        search: str | None = Query(default=None),
+        tag: str | None = Query(default=None),
+        favourites_only: bool = Query(default=False),
+        db: Session = Depends(_get_db),
+    ) -> list[PromptTemplate]:
+        stmt = select(PromptTemplate)
+        if category:
+            stmt = stmt.where(PromptTemplate.category == category)
+        if favourites_only:
+            stmt = stmt.where(PromptTemplate.is_favourite.is_(True))
+        rows = list(
+            db.scalars(
+                stmt.order_by(PromptTemplate.is_favourite.desc(), PromptTemplate.category, PromptTemplate.title)
+            ).all()
+        )
+        if search:
+            q = search.strip().lower()
+            rows = [
+                r
+                for r in rows
+                if q in r.title.lower()
+                or q in r.description.lower()
+                or q in r.template_body.lower()
+                or q in r.category.lower()
+                or q in r.tags_json.lower()
+            ]
+        if tag:
+            tq = tag.strip().lower()
+            rows = [
+                r
+                for r in rows
+                if any(tq == str(t).lower() for t in json.loads(r.tags_json or "[]"))
+            ]
+        return rows
+
+    @app_instance.post(
+        "/api/prompts/templates",
+        response_model=PromptTemplateOut,
+        status_code=status.HTTP_201_CREATED,
+    )
+    def prompts_create_template(
+        payload: PromptTemplateCreateRequest, db: Session = Depends(_get_db)
+    ) -> PromptTemplate:
+        try:
+            return create_or_update_template(
+                db,
+                title=payload.title,
+                category=payload.category,
+                description=payload.description,
+                system_instructions=payload.system_instructions,
+                template_body=payload.template_body,
+                default_values=payload.default_values,
+                tags=payload.tags,
+                is_favourite=payload.is_favourite,
+                change_note=payload.change_note,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+    @app_instance.patch("/api/prompts/templates/{template_id}", response_model=PromptTemplateOut)
+    def prompts_update_template(
+        template_id: int,
+        payload: PromptTemplateUpdateRequest,
+        db: Session = Depends(_get_db),
+    ) -> PromptTemplate:
+        existing = db.get(PromptTemplate, template_id)
+        if existing is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Template not found.")
+        try:
+            return create_or_update_template(
+                db,
+                template_id=template_id,
+                title=payload.title if payload.title is not None else existing.title,
+                category=payload.category if payload.category is not None else existing.category,
+                description=payload.description if payload.description is not None else existing.description,
+                system_instructions=(
+                    payload.system_instructions
+                    if payload.system_instructions is not None
+                    else existing.system_instructions
+                ),
+                template_body=(
+                    payload.template_body if payload.template_body is not None else existing.template_body
+                ),
+                default_values=payload.default_values,
+                tags=payload.tags,
+                is_favourite=payload.is_favourite,
+                change_note=payload.change_note,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+    @app_instance.get(
+        "/api/prompts/templates/{template_id}/versions",
+        response_model=list[PromptVersionOut],
+    )
+    def prompts_list_versions(
+        template_id: int, db: Session = Depends(_get_db)
+    ) -> list[PromptVersion]:
+        return list(
+            db.scalars(
+                select(PromptVersion)
+                .where(PromptVersion.template_id == template_id)
+                .order_by(PromptVersion.version_number.desc())
+            ).all()
+        )
+
+    @app_instance.post(
+        "/api/prompts/templates/{template_id}/restore/{version_number}",
+        response_model=PromptTemplateOut,
+    )
+    def prompts_restore_version(
+        template_id: int, version_number: int, db: Session = Depends(_get_db)
+    ) -> PromptTemplate:
+        try:
+            return restore_template_version(
+                db, template_id=template_id, version_number=version_number
+            )
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+    @app_instance.post("/api/prompts/preview")
+    def prompts_preview(payload: PromptPreviewRequest) -> dict[str, Any]:
+        return render_prompt_template(
+            payload.template_body,
+            payload.values,
+            system_instructions=payload.system_instructions,
+            use_standard_defaults=payload.use_standard_defaults,
+        )
+
+    @app_instance.post("/api/prompts/evaluate")
+    def prompts_evaluate(payload: PromptPreviewRequest) -> dict[str, Any]:
+        return evaluate_prompt_quality(
+            payload.template_body, system_instructions=payload.system_instructions
+        )
+
+    @app_instance.post("/api/prompts/test")
+    def prompts_test(
+        payload: PromptTestRequest, db: Session = Depends(_get_db)
+    ) -> dict[str, Any]:
+        return test_prompt_execution(
+            db,
+            template_body=payload.template_body,
+            system_instructions=payload.system_instructions,
+            values=payload.values,
+            target_model=payload.target_model,
+            template_id=payload.template_id,
+            project_id=payload.project_id,
+        )
+
+    @app_instance.post("/api/prompts/compare")
+    def prompts_compare(
+        payload: PromptCompareRequest, db: Session = Depends(_get_db)
+    ) -> dict[str, Any]:
+        res = compare_prompts(
+            prompt_a_title=payload.prompt_a_title,
+            prompt_a_body=payload.prompt_a_body,
+            prompt_a_system=payload.prompt_a_system,
+            prompt_b_title=payload.prompt_b_title,
+            prompt_b_body=payload.prompt_b_body,
+            prompt_b_system=payload.prompt_b_system,
+            values=payload.values,
+        )
+        db.add(
+            PromptUsageLog(
+                action="compare",
+                target_model="antigravity",
+                variables_values_json=json.dumps(payload.values),
+                rendered_prompt=f"{payload.prompt_a_title} vs {payload.prompt_b_title}",
+                evaluation_score=float(
+                    max(
+                        res["variant_a"]["evaluation"]["total_score"],
+                        res["variant_b"]["evaluation"]["total_score"],
+                    )
+                ),
+                notes=f"Winner: {res['winner']}",
+            )
+        )
+        db.commit()
+        return res
+
+    @app_instance.post("/api/prompts/export-model")
+    def prompts_export_model(
+        payload: PromptModelExportRequest, db: Session = Depends(_get_db)
+    ) -> dict[str, Any]:
+        res = export_prompt_for_model(
+            title=payload.title,
+            template_body=payload.template_body,
+            system_instructions=payload.system_instructions,
+            values=payload.values,
+            target_model=payload.target_model,
+        )
+        db.add(
+            PromptUsageLog(
+                action="export",
+                target_model=payload.target_model,
+                variables_values_json=json.dumps(payload.values),
+                rendered_prompt=res["exported_text"],
+                evaluation_score=0.0,
+                notes=f"Exported '{payload.title}' for {payload.target_model}",
+            )
+        )
+        db.commit()
+        return res
+
+    @app_instance.post("/api/prompts/agent-instructions")
+    def prompts_agent_instructions(payload: AgentInstructionGenerateRequest) -> dict[str, Any]:
+        return generate_agent_instructions(
+            agent_name=payload.agent_name,
+            role_summary=payload.role_summary,
+            primary_tasks=payload.primary_tasks,
+            target_platform=payload.target_platform,
+            variables=payload.variables,
+        )
+
+    @app_instance.get("/api/prompts/chains", response_model=list[PromptChainOut])
+    def prompts_list_chains(db: Session = Depends(_get_db)) -> list[PromptChain]:
+        return list(db.scalars(select(PromptChain).order_by(PromptChain.id.asc())).all())
+
+    @app_instance.get("/api/prompts/chains/runs", response_model=list[PromptChainRunOut])
+    def prompts_list_chain_runs(db: Session = Depends(_get_db)) -> list[PromptChainRun]:
+        return list(
+            db.scalars(select(PromptChainRun).order_by(PromptChainRun.id.desc()).limit(30)).all()
+        )
+
+    @app_instance.post(
+        "/api/prompts/chains/runs",
+        response_model=PromptChainRunOut,
+        status_code=status.HTTP_201_CREATED,
+    )
+    def prompts_start_chain_run(
+        payload: PromptChainRunCreateRequest, db: Session = Depends(_get_db)
+    ) -> PromptChainRun:
+        try:
+            return start_chain_run(
+                db,
+                chain_id=payload.chain_id,
+                variables=payload.variables,
+                project_id=payload.project_id,
+            )
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+    @app_instance.patch(
+        "/api/prompts/chains/runs/{run_id}/stages/{stage_index}",
+        response_model=PromptChainRunOut,
+    )
+    def prompts_update_chain_stage(
+        run_id: int,
+        stage_index: int,
+        payload: PromptChainStageUpdateRequest,
+        db: Session = Depends(_get_db),
+    ) -> PromptChainRun:
+        try:
+            return advance_or_edit_chain_stage(
+                db,
+                run_id=run_id,
+                stage_index=stage_index,
+                edited_output=payload.edited_output,
+                approve_stage=payload.approve_stage,
+                reviewer_name=payload.reviewer_name,
+                notes=payload.notes,
+            )
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+    @app_instance.get("/api/prompts/export")
+    def prompts_export_library(
+        include_builtins: bool = Query(default=True), db: Session = Depends(_get_db)
+    ) -> dict[str, Any]:
+        return export_prompt_library_json(db, include_builtins=include_builtins)
+
+    @app_instance.post("/api/prompts/import")
+    def prompts_import_library(
+        payload: dict[str, Any], db: Session = Depends(_get_db)
+    ) -> dict[str, Any]:
+        try:
+            return import_prompt_library_json(db, payload)
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+    @app_instance.get("/api/prompts/history", response_model=list[PromptUsageLogOut])
+    def prompts_usage_history(db: Session = Depends(_get_db)) -> list[PromptUsageLog]:
+        return list(
+            db.scalars(select(PromptUsageLog).order_by(PromptUsageLog.id.desc()).limit(60)).all()
+        )
 
     return app_instance
 

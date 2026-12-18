@@ -30,6 +30,7 @@ test("navigation defines all 16 required studio dashboard pages", () => {
     "resources",
     "system",
     "backtesting",
+    "prompt-studio",
   ];
   for (const id of expectedIds) {
     assert.match(navSource, new RegExp(`id:\\s*"${id}"`), `Missing page id: ${id}`);

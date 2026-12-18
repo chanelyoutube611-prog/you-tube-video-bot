@@ -587,6 +587,9 @@ class CloudSyncRecord(Base):
     category: Mapped[str] = mapped_column(String(64), nullable=False)
     local_path: Mapped[str] = mapped_column(Text, nullable=False)
     remote_path: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    remote_file_id: Mapped[str] = mapped_column(String(128), default="", nullable=False)
+    conflict_policy: Mapped[str] = mapped_column(String(32), default="keep_both", nullable=False)
+    conflict_resolution: Mapped[str] = mapped_column(String(64), default="none", nullable=False)
     sha256: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
     bytes_total: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     bytes_transferred: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
@@ -599,3 +602,149 @@ class CloudSyncRecord(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, nullable=False
     )
+
+
+# ---------------------------------------------------------------------------
+# Whisper Local Model Manager & Prompt Studio Tables (v1.1 Additive Expansion)
+# ---------------------------------------------------------------------------
+
+
+class WhisperModelRecord(Base):
+    """Local CPU INT8 faster-whisper model download, progress, and cancellation state."""
+
+    __tablename__ = "whisper_model_records"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    model_size: Mapped[str] = mapped_column(String(32), unique=True, nullable=False)
+    repo_id: Mapped[str] = mapped_column(String(120), nullable=False)
+    local_dir: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    status: Mapped[str] = mapped_column(String(32), default="not_downloaded", nullable=False)
+    bytes_total: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    bytes_downloaded: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    progress_pct: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    compute_type: Mapped[str] = mapped_column(String(16), default="int8", nullable=False)
+    cancel_requested: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    retry_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    error_message: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, nullable=False
+    )
+
+
+class PromptTemplate(Base):
+    """Reusable parameterized prompt template with versioning, tags, favourites, and rubric score."""
+
+    __tablename__ = "prompt_templates"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    slug: Mapped[str] = mapped_column(String(120), unique=True, nullable=False)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    category: Mapped[str] = mapped_column(String(80), index=True, nullable=False)
+    description: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    system_instructions: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    template_body: Mapped[str] = mapped_column(Text, nullable=False)
+    variables_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    default_values_json: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
+    tags_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    target_models_json: Mapped[str] = mapped_column(
+        Text, default='["antigravity","claude","codex","gemini","local"]', nullable=False
+    )
+    is_favourite: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    is_builtin: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    current_version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    quality_score: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    usage_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, nullable=False
+    )
+
+    versions: Mapped[list[PromptVersion]] = relationship(
+        back_populates="template", cascade="all, delete-orphan"
+    )
+
+
+class PromptVersion(Base):
+    """Immutable version history snapshot of a PromptTemplate supporting one-click restore."""
+
+    __tablename__ = "prompt_versions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    template_id: Mapped[int] = mapped_column(
+        ForeignKey("prompt_templates.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    version_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    system_instructions: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    template_body: Mapped[str] = mapped_column(Text, nullable=False)
+    variables_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    change_note: Mapped[str] = mapped_column(String(255), default="Initial version", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+    template: Mapped[PromptTemplate] = relationship(back_populates="versions")
+
+
+class PromptChain(Base):
+    """Editable multi-stage production prompt chain with manual editing and approval gates."""
+
+    __tablename__ = "prompt_chains"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    slug: Mapped[str] = mapped_column(String(120), unique=True, nullable=False)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    description: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    stages_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    variables_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    require_stage_approval: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    is_builtin: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, nullable=False
+    )
+
+
+class PromptChainRun(Base):
+    """Stateful execution of a PromptChain storing manual edits and human sign-off per stage."""
+
+    __tablename__ = "prompt_chain_runs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    chain_id: Mapped[int] = mapped_column(
+        ForeignKey("prompt_chains.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    project_id: Mapped[int | None] = mapped_column(
+        ForeignKey("projects.id", ondelete="SET NULL"), nullable=True
+    )
+    status: Mapped[str] = mapped_column(String(32), default="in_progress", nullable=False)
+    current_stage_index: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    variables_values_json: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
+    stage_outputs_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    approved_by_human: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    reviewer_name: Mapped[str] = mapped_column(String(120), default="", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, nullable=False
+    )
+
+
+class PromptUsageLog(Base):
+    """Audit and usage history for prompt previews, tests, comparisons, exports, and chain steps."""
+
+    __tablename__ = "prompt_usage_logs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    template_id: Mapped[int | None] = mapped_column(
+        ForeignKey("prompt_templates.id", ondelete="SET NULL"), nullable=True
+    )
+    chain_id: Mapped[int | None] = mapped_column(
+        ForeignKey("prompt_chains.id", ondelete="SET NULL"), nullable=True
+    )
+    project_id: Mapped[int | None] = mapped_column(
+        ForeignKey("projects.id", ondelete="SET NULL"), nullable=True
+    )
+    action: Mapped[str] = mapped_column(String(32), nullable=False)
+    target_model: Mapped[str] = mapped_column(String(64), default="antigravity", nullable=False)
+    variables_values_json: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
+    rendered_prompt: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    evaluation_score: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    notes: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)

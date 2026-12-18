@@ -88,7 +88,7 @@ class NicheEvaluation:
 def make_niche_fingerprint(name: str, category: str = "general") -> str:
     """Generate a stable SHA-1 fingerprint for deduplicating niche records."""
     normalized = f"{category.strip().lower()}::{re.sub(r'\s+', ' ', name.strip().lower())}"
-    return hashlib.sha1(normalized.encode("utf-8")).hexdigest()[:20]
+    return hashlib.sha1(normalized.encode("utf-8"), usedforsecurity=False).hexdigest()[:20]
 
 
 def tokenize(text: str) -> set[str]:

@@ -53,6 +53,11 @@ _ADDITIVE_MIGRATIONS: dict[str, list[tuple[str, str]]] = {
         ("summary", "TEXT NOT NULL DEFAULT ''"),
         ("citation_key", "VARCHAR(64) NOT NULL DEFAULT ''"),
     ],
+    "cloud_sync_records": [
+        ("remote_file_id", "VARCHAR(128) NOT NULL DEFAULT ''"),
+        ("conflict_policy", "VARCHAR(32) NOT NULL DEFAULT 'keep_both'"),
+        ("conflict_resolution", "VARCHAR(64) NOT NULL DEFAULT 'none'"),
+    ],
 }
 
 

@@ -38,3 +38,4 @@ Open **`http://127.0.0.1:5173`** in your browser.
 14. **AI Agents Control Center:** Execute any of the 13 specialist roles with SHA-256 deduplication caching.
 15. **Resource & Usage Monitor:** Manage your 200-unit monthly AI budget, export optional Colab GPU batch notebooks, and run user-approved archival sync.
 16. **System Health & Settings:** Inspect Environment Doctor diagnostics, cancel running jobs, and create/restore online WAL-safe SQLite backups.
+17. **Prompt Studio (`v1.1`):** Browse and customize 21 YouTube prompt categories with live `{{niche}}` / `{{target_audience}}` / `{{video_length}}` / `{{tone}}` / `{{language}}` / `{{platform}}` substitution, restore past versions, run 10-stage editable production chains, export prompts for Antigravity/Claude/Codex/Gemini/Local models, manage CPU `int8` Whisper downloads, and import transferred reference presets.

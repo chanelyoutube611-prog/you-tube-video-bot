@@ -158,12 +158,48 @@ AGENT_ROLES: dict[str, AgentRoleSpec] = {
     ),
     "analytics": AgentRoleSpec(
         role="analytics",
-        title="Analytics Agent",
+        title="Analytics & YouTube Data Specialist",
         responsibility="Aggregates actual YouTube performance metrics, Shorts vs Long-Form comparisons, and topic leaders.",
         default_tier="deterministic",
         uses_ai_by_default=False,
         estimated_units_when_ai=0.5,
         guardrails=("Never invent retention metrics", "Separate observed stats from hypotheses"),
+    ),
+    "youtube_data_analyst": AgentRoleSpec(
+        role="youtube_data_analyst",
+        title="YouTube Data Analyst Specialist",
+        responsibility="Analyzes historical YouTube datasets, channel medians, outlier velocity, and retention gaps.",
+        default_tier="deterministic",
+        uses_ai_by_default=False,
+        estimated_units_when_ai=0.0,
+        guardrails=("Enforce point-in-time anti-leakage", "Distinguish synthetic from real YouTube data"),
+    ),
+    "storytelling": AgentRoleSpec(
+        role="storytelling",
+        title="Storytelling & Retention Specialist",
+        responsibility="Designs narrative tension arcs, open loops, pattern interrupts, and scene pacing beats.",
+        default_tier="deterministic",
+        uses_ai_by_default=False,
+        estimated_units_when_ai=0.5,
+        guardrails=("Original narrative structure only", "Align beats with verified claims"),
+    ),
+    "asset_licensing": AgentRoleSpec(
+        role="asset_licensing",
+        title="Asset & Licensing Specialist",
+        responsibility="Audits Asset Library provenance, commercial-use eligibility, attribution strings, and unverified media risks.",
+        default_tier="deterministic",
+        uses_ai_by_default=False,
+        estimated_units_when_ai=0.0,
+        guardrails=("Block unverified or non-commercial assets", "Generate attribution credits automatically"),
+    ),
+    "release_devops": AgentRoleSpec(
+        role="release_devops",
+        title="Release & DevOps Specialist",
+        responsibility="Audits Environment Doctor checks, SQLite backup freshness, skill parity, OAuth readiness, and release hygiene.",
+        default_tier="deterministic",
+        uses_ai_by_default=False,
+        estimated_units_when_ai=0.0,
+        guardrails=("Never expose secrets", "Require pre-update SQLite backup", "Never auto-publish"),
     ),
 }
 
@@ -457,6 +493,88 @@ def _run_role_handler(
 
     if role == "analytics":
         return summarize_channel_analytics(db)
+
+    if role == "youtube_data_analyst":
+        from database.models import BacktestDataset
+
+        analytics_summary = summarize_channel_analytics(db)
+        datasets = list(db.scalars(select(BacktestDataset)).all())
+        real_ds = [d for d in datasets if not d.is_synthetic]
+        synth_ds = [d for d in datasets if d.is_synthetic]
+        return {
+            "channel_analytics": analytics_summary,
+            "historical_backtest_datasets": {
+                "real_youtube_datasets": len(real_ds),
+                "synthetic_benchmark_datasets": len(synth_ds),
+                "real_records_total": sum(d.valid_record_count for d in real_ds),
+            },
+            "data_governance_note": "Synthetic benchmark scores are strictly separated from real YouTube historical datasets.",
+        }
+
+    if role == "storytelling":
+        topic = str(payload.get("topic") or payload.get("title") or "Documentary Investigation").strip()
+        target_sec = float(payload.get("duration_sec") or 480.0)
+        arc = [
+            {"beat": "1. High-Stakes Hook & Visual Proof", "window_pct": "0-8%", "duration_sec": round(target_sec * 0.08, 1), "retention_device": "Open loop + immediate visual contrast"},
+            {"beat": "2. Context & Conventional Wisdom Gap", "window_pct": "8-22%", "duration_sec": round(target_sec * 0.14, 1), "retention_device": "Establish why common explanations fail"},
+            {"beat": "3. Evidence Escalation & Case Study", "window_pct": "22-60%", "duration_sec": round(target_sec * 0.38, 1), "retention_device": "Mid-roll pattern interrupt + primary source data"},
+            {"beat": "4. Resolution & Practical Synthesis", "window_pct": "60-88%", "duration_sec": round(target_sec * 0.28, 1), "retention_device": "Pay off opening loop with concrete takeaway"},
+            {"beat": "5. Next-Question Bridge CTA", "window_pct": "88-100%", "duration_sec": round(target_sec * 0.12, 1), "retention_device": "Organic transition without abrupt outro drop-off"},
+        ]
+        return {
+            "topic": topic,
+            "target_duration_sec": target_sec,
+            "recommended_cadence_sec_per_cut": 4.5 if target_sec <= 60 else 7.5,
+            "narrative_arc": arc,
+        }
+
+    if role == "asset_licensing":
+        assets = list(
+            db.scalars(
+                select(AssetRightsRecord).where(
+                    (AssetRightsRecord.project_id == project_id) if project_id is not None else True
+                )
+            ).all()
+        )
+        blocked = [
+            {"id": a.id, "name": a.asset_name, "reason": "rights_not_verified" if not a.rights_verified else "commercial_use_disallowed"}
+            for a in assets
+            if (not a.rights_verified) or (not a.commercial_use_allowed)
+        ]
+        attributions = [
+            f"{a.asset_name}: {a.attribution_text.strip()} ({a.license_terms})"
+            for a in assets
+            if a.attribution_text.strip()
+        ]
+        return {
+            "total_assets_checked": len(assets),
+            "cleared_for_commercial_youtube": len(assets) - len(blocked),
+            "blocked_assets": blocked,
+            "release_cleared": len(blocked) == 0,
+            "description_attribution_block": "\n".join(attributions),
+        }
+
+    if role == "release_devops":
+        from config.doctor import run_environment_doctor
+        from config.oauth import get_oauth_status
+        from config.settings import get_settings
+        from database.backup import list_sqlite_backups
+
+        settings = get_settings()
+        doc = run_environment_doctor(settings)
+        backups = list_sqlite_backups(settings.db_path.parent / "backups")
+        return {
+            "app_version": settings.app_version,
+            "doctor_overall_ok": doc["overall_ok"],
+            "doctor_check_count": len(doc["checks"]),
+            "sqlite_backup_count": len(backups),
+            "latest_backup": backups[0]["file_name"] if backups else None,
+            "oauth_readiness": {
+                "google_drive_authorized": get_oauth_status(settings.data_root, "google_drive")["authorized"],
+                "youtube_authorized": get_oauth_status(settings.data_root, "youtube")["authorized"],
+            },
+            "auto_publish_disabled": settings.allow_auto_publish is False,
+        }
 
     raise ValueError(f"Unhandled role '{role}'")
 
