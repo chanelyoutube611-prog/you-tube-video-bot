@@ -28,9 +28,11 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Install FFmpeg
+      - name: Install FFmpeg & Inno Setup 6
         shell: pwsh
-        run: choco install ffmpeg -y --no-progress
+        run: |
+          choco install ffmpeg -y --no-progress
+          choco install innosetup -y --no-progress
 
       - name: Sync global skill fixture & run verification tests
         shell: pwsh
@@ -50,13 +52,13 @@ jobs:
           npm run build
           Set-Location ..
 
-      - name: Assemble clean release ZIP & SHA256SUMS.txt
+      - name: Assemble clean release ZIP, AI-Video-Studio-Setup.exe & SHA256SUMS.txt
         shell: pwsh
         run: |
-          $ver = if ("${{ github.ref_name }}" -like "v*") { "${{ github.ref_name }}" } else { "v1.1.0" }
+          $ver = if ("${{ github.ref_name }}" -like "v*") { "${{ github.ref_name }}".TrimStart("v") } else { "1.1.0" }
           $stage = Join-Path $env:RUNNER_TEMP "release-stage\ai-video-studio"
           New-Item -ItemType Directory -Path $stage -Force | Out-Null
-          $exclude = @(".git", ".venv", "node_modules", ".pytest_cache", ".ruff_cache", ".env", "start-studio.cmd")
+          $exclude = @(".git", ".venv", "node_modules", ".pytest_cache", ".ruff_cache", ".env", "start-studio.cmd", "dist-installer")
           Get-ChildItem -Path . -Force | Where-Object { $exclude -notcontains $_.Name } | ForEach-Object {
               Copy-Item -Path $_.FullName -Destination $stage -Recurse -Force
           }
@@ -64,16 +66,34 @@ jobs:
           if (Test-Path $stageNodeModules) { Remove-Item $stageNodeModules -Recurse -Force }
           $outDir = Join-Path $env:RUNNER_TEMP "release-artifacts"
           New-Item -ItemType Directory -Path $outDir -Force | Out-Null
-          $zipPath = Join-Path $outDir "ai-video-studio-windows-$ver.zip"
+          $zipPath = Join-Path $outDir "ai-video-studio-windows-v$ver.zip"
           Compress-Archive -Path $stage -DestinationPath $zipPath -Force
-          $hash = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash.ToLower()
-          "$hash  $(Split-Path $zipPath -Leaf)" | Set-Content -Path (Join-Path $outDir "SHA256SUMS.txt") -Encoding UTF8
+
+          powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-installer.ps1 -Version $ver -OutputDir $outDir -SkipFrontendBuild
+          $setupExe = Join-Path $outDir "AI-Video-Studio-Setup.exe"
+
+          $zipHash = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash.ToLower()
+          $exeHash = (Get-FileHash -Path $setupExe -Algorithm SHA256).Hash.ToLower()
+          @(
+              "$zipHash  $(Split-Path $zipPath -Leaf)",
+              "$exeHash  $(Split-Path $setupExe -Leaf)"
+          ) | Set-Content -Path (Join-Path $outDir "SHA256SUMS.txt") -Encoding UTF8
+
+      - name: Upload workflow build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-video-studio-windows-installer
+          path: |
+            ${{ runner.temp }}/release-artifacts/AI-Video-Studio-Setup.exe
+            ${{ runner.temp }}/release-artifacts/*.zip
+            ${{ runner.temp }}/release-artifacts/SHA256SUMS.txt
 
       - name: Upload GitHub Release assets
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           files: |
+            ${{ runner.temp }}/release-artifacts/AI-Video-Studio-Setup.exe
             ${{ runner.temp }}/release-artifacts/*.zip
             ${{ runner.temp }}/release-artifacts/SHA256SUMS.txt
           generate_release_notes: true
