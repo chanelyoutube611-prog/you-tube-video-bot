@@ -52,10 +52,10 @@
 | :--- | :--- | :--- |
 | **GitHub Remote** | Accessible & Empty | `https://github.com/chanelyoutube611-prog/you-tube-video-bot.git`, visibility **Public**, default branch `main`, 0 commits, 0 KB |
 | **Git Identity** | Pre-configured | `user.name` and `user.email` already present in global Git config (no secret tokens exposed) |
-| **GitHub Desktop Clone** | Existing (Empty) | `C:\Users\Sadman Isalm\Documents\GitHub\you-tube-video-bot` — left untouched per governance |
+| **GitHub Desktop Clone** | Existing (Empty) | `%USERPROFILE%\Documents\GitHub\you-tube-video-bot` — left untouched per governance |
 | **Target Clone Path** | Available | `D:\ai-video-studio` did not exist |
 | **Private Data Path** | Available | `D:\ai-video-studio-data` did not exist |
-| **Skill ZIP** | Found & Validated | `C:\Users\Sadman Isalm\Downloads\video-reference-analyzer-antigravity-skill.zip` (11,794 bytes, SHA-256 verified, 6 valid files) |
+| **Skill ZIP** | Found & Validated | `%USERPROFILE%\Downloads\video-reference-analyzer-antigravity-skill.zip` (11,794 bytes, SHA-256 verified, 6 valid files) |
 | **Previous Reports & Presets** | **Missing** | `video_reference_analysis_kgycqNmuw30.md`, `video_reference_analysis_w2prXlnrCA8.md`, `hybrid-editing-recipe.json`, `long-form-preset.json`, `shorts-preset.json`, `editing-style-guide.md` not present on this laptop; must be transferred from original laptop |
 | **AI Model Caches** | None on `C:` | All future caches redirected to `D:\ai-video-studio-data\models\` |
 

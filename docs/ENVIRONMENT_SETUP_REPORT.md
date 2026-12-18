@@ -27,7 +27,7 @@
 
 ### System Software (Installed via `winget`, €0)
 - **Git for Windows:** `2.56.1.windows.2` (`C:\Program Files\Git\cmd\git.exe`)
-- **Python:** `3.12.10` (`C:\Users\Sadman Isalm\AppData\Local\Programs\Python\Python312\python.exe`, isolated `.venv` at `D:\ai-video-studio\.venv`)
+- **Python:** `3.12.10` (`%LOCALAPPDATA%\Programs\Python\Python312\python.exe`, isolated `.venv` at `D:\ai-video-studio\.venv`)
 - **Node.js / npm:** `v26.15.1` / `11.21.3` (`C:\Program Files\nodejs\`)
 - **FFmpeg / FFprobe:** `9.1-full_build-www.gyan.dev` (available on `PATH` via WinGet Links)
 - **Google Antigravity:** `2.41.3` (pre-installed, active interactive session)
@@ -47,7 +47,7 @@
 
 ## 3. `video-reference-analyzer` Skill Installation Status
 
-- **Source Archive Verified:** `C:\Users\Sadman Isalm\Downloads\video-reference-analyzer-antigravity-skill.zip` (11,794 bytes, SHA-256 `A861ACE6D3303F77A67A9640CBAF47CDFB521EB86D8794404AB6DB875C3B54E7`)
+- **Source Archive Verified:** `%USERPROFILE%\Downloads\video-reference-analyzer-antigravity-skill.zip` (11,794 bytes, SHA-256 `A861ACE6D3303F77A67A9640CBAF47CDFB521EB86D8794404AB6DB875C3B54E7`)
 - **Global Installation:** `%USERPROFILE%\.gemini\config\skills\video-reference-analyzer\` — **Installed & Verified (6/6 files)**
 - **Workspace Installation:** `D:\ai-video-studio\.agents\skills\video-reference-analyzer\` — **Installed & Verified (6/6 files)**
 - **Byte-for-Byte Match:** Confirmed via automated SHA-256 pytest check across all 6 files (`SKILL.md`, `README-INSTALL.md`, `references/architecture.md`, `references/analysis-report-template.md`, `references/edit-plan.schema.json`, `examples/example-request.md`).
@@ -95,5 +95,5 @@ Not found on this computer (and intentionally **not fabricated**):
 1. **Review and approve `git push -u origin main`** when ready to publish the initial local baseline commit to GitHub.
 2. **Transfer the 6 missing analysis reports/presets** from your original laptop into `video-reference-analyzer/{reports,recipes,presets}/`.
 3. **Open a new Antigravity conversation** (or reload Antigravity) to verify `/video-reference-analyzer` appears in discovered global/workspace skills.
-4. **Optional:** Point GitHub Desktop to `D:\ai-video-studio` (the unused empty clone at `C:\Users\Sadman Isalm\Documents\GitHub\you-tube-video-bot` was left untouched).
+4. **Optional:** Point GitHub Desktop to `D:\ai-video-studio` (the unused empty clone at `%USERPROFILE%\Documents\GitHub\you-tube-video-bot` was left untouched).
 5. **Optional:** Set `D:\ai-video-studio` as your active workspace in Antigravity.

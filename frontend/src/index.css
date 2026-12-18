@@ -2,6 +2,7 @@
   color-scheme: dark;
   --bg: #0c0f14;
   --panel: #151a22;
+  --panel-alt: #10151d;
   --border: #252d3a;
   --text: #e8edf5;
   --muted: #98a4b8;
@@ -24,7 +25,7 @@ body {
 }
 
 .container {
-  max-width: 1120px;
+  max-width: 1180px;
   margin: 0 auto;
   padding: 24px;
 }
@@ -37,7 +38,7 @@ header {
   flex-wrap: wrap;
   border-bottom: 1px solid var(--border);
   padding-bottom: 16px;
-  margin-bottom: 24px;
+  margin-bottom: 18px;
 }
 
 h1 {
@@ -76,9 +77,37 @@ h1 {
   color: var(--warn);
 }
 
+.badge.err {
+  border-color: rgba(239, 68, 68, 0.45);
+  color: var(--err);
+}
+
+.tabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 20px;
+  flex-wrap: wrap;
+}
+
+.tab {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  padding: 8px 16px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.tab.active {
+  background: #0284c7;
+  border-color: #0284c7;
+  color: #fff;
+}
+
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(330px, 1fr));
   gap: 18px;
   margin-bottom: 20px;
 }
@@ -96,11 +125,17 @@ h1 {
   color: var(--accent);
 }
 
+.card h3 {
+  margin: 14px 0 8px;
+  font-size: 0.92rem;
+  color: var(--text);
+}
+
 .kv {
   display: grid;
-  grid-template-columns: 150px 1fr;
+  grid-template-columns: 165px 1fr;
   gap: 6px 10px;
-  font-size: 0.9rem;
+  font-size: 0.88rem;
 }
 
 .kv dt {
@@ -115,6 +150,12 @@ h1 {
 form {
   display: flex;
   flex-direction: column;
+  gap: 10px;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: 10px;
 }
 
@@ -143,7 +184,7 @@ button:hover {
 .list {
   list-style: none;
   padding: 0;
-  margin: 12px 0 0;
+  margin: 10px 0 0;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -151,14 +192,48 @@ button:hover {
 
 .list li {
   border: 1px solid var(--border);
+  background: var(--panel-alt);
   border-radius: 8px;
   padding: 10px 12px;
+  font-size: 0.86rem;
+}
+
+.progress-track {
+  width: 100%;
+  height: 10px;
+  background: #0e131a;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  overflow: hidden;
+  margin: 8px 0;
+}
+
+.progress-fill {
+  height: 100%;
+  background: var(--accent);
+}
+
+.progress-fill.warn {
+  background: var(--warn);
+}
+
+.progress-fill.err {
+  background: var(--err);
+}
+
+.alert {
+  border: 1px solid rgba(245, 158, 11, 0.5);
+  background: rgba(245, 158, 11, 0.1);
+  color: var(--warn);
+  padding: 10px 12px;
+  border-radius: 8px;
   font-size: 0.88rem;
+  margin-bottom: 10px;
 }
 
 .muted {
   color: var(--muted);
-  font-size: 0.88rem;
+  font-size: 0.86rem;
 }
 
 .error {

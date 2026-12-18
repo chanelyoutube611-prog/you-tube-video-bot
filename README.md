@@ -120,3 +120,6 @@ npm.cmd run build
 - [docs/INSTALLATION.md](docs/INSTALLATION.md) — Setup, runtime & testing instructions
 - [docs/GIT_WORKFLOW.md](docs/GIT_WORKFLOW.md) — Branching, public repo hygiene & GitHub Desktop notes
 - [docs/SECURITY.md](docs/SECURITY.md) — Secret protection, copyright provenance & publish approval governance
+- [docs/GITHUB_PROJECT_RESEARCH.md](docs/GITHUB_PROJECT_RESEARCH.md) — Technical evaluation & ranking of open-source references
+- [docs/RESOURCE_TRANSFER_CHECKLIST.md](docs/RESOURCE_TRANSFER_CHECKLIST.md) — Checklist for transferring 6 missing reports/presets
+- [docs/GOOGLE_AI_PRO_OPTIMIZATION.md](docs/GOOGLE_AI_PRO_OPTIMIZATION.md) — Verified vs. reported Google AI Pro benefits, 200-unit budget & 13-role agent orchestration

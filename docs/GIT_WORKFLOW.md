@@ -56,4 +56,4 @@ Verify:
 
 ## 4. Note on Existing GitHub Desktop Clone
 
-An empty clone created earlier by GitHub Desktop exists at `C:\Users\Sadman Isalm\Documents\GitHub\you-tube-video-bot`. It was left untouched. To manage `D:\ai-video-studio` in GitHub Desktop, use **File → Add Local Repository → `D:\ai-video-studio`**.
+An empty clone created earlier by GitHub Desktop exists at `%USERPROFILE%\Documents\GitHub\you-tube-video-bot`. It was left untouched. To manage `D:\ai-video-studio` in GitHub Desktop, use **File → Add Local Repository → `D:\ai-video-studio`**.

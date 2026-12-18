@@ -1,10 +1,10 @@
-"""SQLite engine and session lifecycle helpers."""
+"""SQLite engine and session lifecycle helpers with safe additive schema upgrades."""
 
 from __future__ import annotations
 
 from pathlib import Path
 
-from sqlalchemy import Engine, create_engine, event
+from sqlalchemy import Engine, create_engine, event, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from database.models import Base
@@ -36,10 +36,27 @@ def get_engine(db_path: Path | str) -> Engine:
     return engine
 
 
+def _ensure_additive_columns(engine: Engine) -> None:
+    """Safely add newly introduced columns to pre-existing local SQLite databases."""
+    with engine.begin() as conn:
+        cols = {
+            row[1]
+            for row in conn.execute(text("PRAGMA table_info(publish_approvals)")).fetchall()
+        }
+        if cols and "contains_synthetic_media" not in cols:
+            conn.execute(
+                text(
+                    "ALTER TABLE publish_approvals "
+                    "ADD COLUMN contains_synthetic_media BOOLEAN NOT NULL DEFAULT 0"
+                )
+            )
+
+
 def init_db(db_path: Path | str) -> Engine:
-    """Initialize SQLite schema and return the configured engine."""
+    """Initialize SQLite schema safely and return the configured engine."""
     engine = get_engine(db_path)
     Base.metadata.create_all(bind=engine)
+    _ensure_additive_columns(engine)
     return engine
 
 
