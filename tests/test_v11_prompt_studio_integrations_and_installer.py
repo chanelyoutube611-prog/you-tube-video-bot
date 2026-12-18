@@ -976,3 +976,52 @@ def test_settings_path_deduplication_and_data_root_reanchoring(
     path_len_after = len(os.environ.get("PATH", ""))
     assert path_len_after == path_len_first
     assert path_len_after < 20000
+
+
+def test_production_frontend_serving_and_launcher(v11_studio) -> None:
+    """Verify FastAPI serves built frontend/dist in production mode without Vite/npm run dev."""
+    client, settings = v11_studio
+
+    dist_index = REPO_ROOT / "frontend" / "dist" / "index.html"
+    if dist_index.is_file():
+        root_res = client.get("/")
+        assert root_res.status_code == 200
+        assert "<!doctype html>" in root_res.text.lower() or "<html" in root_res.text.lower()
+
+        spa_res = client.get("/prompt-studio")
+        assert spa_res.status_code == 200
+        assert "<div id=\"root\"" in spa_res.text
+
+        api_404 = client.get("/api/nonexistent_endpoint_xyz")
+        assert api_404.status_code == 404
+        assert api_404.json()["detail"] == "Not found"
+
+    health_res = client.get("/api/health")
+    assert health_res.status_code == 200
+    assert health_res.json()["status"] == "ok"
+
+    if os.name == "nt":
+        res = subprocess.run(
+            [
+                "powershell",
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                str(REPO_ROOT / "scripts" / "launch-studio.ps1"),
+                "-AppRoot",
+                str(REPO_ROOT),
+                "-DataRoot",
+                str(settings.data_root),
+                "-DryRun",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=30,
+        )
+        assert res.returncode == 0, res.stderr
+        info = json.loads(res.stdout.strip())
+        assert info["mode"] == "production"
+        assert info["uses_vite"] is False
+        assert info["app_url"] == "http://127.0.0.1:8000"

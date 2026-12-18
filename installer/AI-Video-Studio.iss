@@ -57,10 +57,10 @@ Name: "installdeps"; Description: "Auto-install missing prerequisites via WinGet
 Source: "{#StageDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{group}\AI Video Studio"; Filename: "{app}\start-studio.cmd"; WorkingDir: "{app}"; Comment: "Launch AI Video Studio Backend & Web UI"
-Name: "{group}\AI Video Studio Environment Doctor"; Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -NoExit -File ""{app}\scripts\doctor.ps1"""; WorkingDir: "{app}"
+Name: "{group}\AI Video Studio"; Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\scripts\launch-studio.ps1"" -AppRoot ""{app}"" -DataRoot ""{code:GetDataRoot}"""; WorkingDir: "{code:GetDataRoot}"; Comment: "Launch AI Video Studio (Production Mode)"
+Name: "{group}\AI Video Studio Environment Doctor"; Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -NoExit -File ""{app}\scripts\doctor.ps1"" -RepoRoot ""{app}"" -DataRoot ""{code:GetDataRoot}"""; WorkingDir: "{code:GetDataRoot}"
 Name: "{group}\Uninstall AI Video Studio"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\AI Video Studio"; Filename: "{app}\start-studio.cmd"; WorkingDir: "{app}"; Tasks: desktopicon; Comment: "Launch AI Video Studio"
+Name: "{autodesktop}\AI Video Studio"; Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\scripts\launch-studio.ps1"" -AppRoot ""{app}"" -DataRoot ""{code:GetDataRoot}"""; WorkingDir: "{code:GetDataRoot}"; Tasks: desktopicon; Comment: "Launch AI Video Studio (Production Mode)"
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\.venv"
