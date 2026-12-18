@@ -14,7 +14,8 @@ export type PageId =
   | "agents"
   | "resources"
   | "system"
-  | "backtesting";
+  | "backtesting"
+  | "prompt-studio";
 
 export interface NavPageSpec {
   id: PageId;
@@ -66,6 +67,13 @@ export const STUDIO_PAGES: NavPageSpec[] = [
     title: "Video Reference Analyzer",
     group: "Pre-Production",
     subtitle: "Scene pacing, contact sheets, editing techniques, reusable recipes, and original blueprints",
+  },
+  {
+    id: "prompt-studio",
+    number: 17,
+    title: "Prompt Studio",
+    group: "Pre-Production",
+    subtitle: "21-category YouTube prompt library, live variables, versioning, 10-stage chains, and model exports",
   },
   {
     id: "assets",

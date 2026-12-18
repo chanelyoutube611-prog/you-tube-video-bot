@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ai-video-studio"
-version = "0.1.0"
+version = "1.1.0"
 description = "Independent modular AI-assisted YouTube production platform (EUR 0/month local-first architecture)"
 readme = "README.md"
 requires-python = ">=3.11,<3.14"
@@ -30,6 +30,7 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
     "pytest>=8.0.0",
+    "ruff>=0.8.0",
 ]
 # Optional local CPU ONNX TTS (verified prebuilt win_amd64 wheel in Phase B)
 voice = [
@@ -46,6 +47,7 @@ packages = [
     "editor",
     "intelligence",
     "media",
+    "prompts",
     "publishing",
     "shorts",
     "video_reference_analyzer",
@@ -59,3 +61,16 @@ video_reference_analyzer = "video-reference-analyzer/src/video_reference_analyze
 testpaths = ["tests"]
 pythonpath = [".", "video-reference-analyzer/src"]
 addopts = "-v --tb=short"
+
+[tool.ruff]
+target-version = "py312"
+line-length = 110
+
+[tool.ruff.lint]
+# Focus on syntax/runtime correctness (E9, F) and Bandit security rules (S)
+select = ["E9", "F", "S"]
+# S101: pytest/invariant asserts; S603/S607: audited shell=False subprocess arrays (ffmpeg, ffprobe, icacls, git)
+ignore = ["S101", "S603", "S607"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S105", "S106", "S108"]

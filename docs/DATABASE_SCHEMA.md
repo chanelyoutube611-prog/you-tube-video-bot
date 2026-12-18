@@ -65,11 +65,22 @@ Cached video reference inspection records (`PySceneDetect`, contact sheet, pacin
 - **`resource_quota_config`**: Singleton monthly AI unit budget (`monthly_unit_budget`, `warning_threshold_pct`, `hard_stop_at_limit`, `cloud_gpu_enabled`, `cloud_storage_enabled`, `allow_private_recording_upload`, `cloud_storage_provider`, `cloud_storage_target`).
 - **`ai_usage_records`**: Separate `estimated_units` and `actual_units` tracking with `request_hash` cache deduplication.
 - **`agent_execution_runs`**: Audit log of all 13 logical specialist agent runs.
-- **`cloud_sync_records`**: Progress, SHA-256 deduplication, retry counters, and restore paths for user-approved backups.
+- **`cloud_sync_records`**: Progress, SHA-256 deduplication, retry counters, `remote_file_id`, `conflict_policy` (`skip|keep_both|overwrite_remote|prefer_newer`), `conflict_resolution`, and restore paths for user-approved backups.
 
 ---
 
-## 5. Migrations, Backups & Recovery
+## 5. v1.1 Whisper Model Manager & Prompt Studio Tables (29 Tables Total)
+
+- **`whisper_model_records`**: `id`, `model_size` (`UNIQUE`), `repo_id`, `local_dir`, `status` (`not_downloaded|downloading|ready|cancelled|failed`), `bytes_total`, `bytes_downloaded`, `progress_pct`, `compute_type`, `cancel_requested`, `retry_count`, `error_message`, `updated_at`.
+- **`prompt_templates`**: `id`, `slug` (`UNIQUE`), `title`, `category`, `description`, `system_instructions`, `template_body`, `variables_json`, `default_values_json`, `tags_json`, `target_models_json`, `is_favourite`, `is_builtin`, `current_version`, `quality_score`, `usage_count`, `created_at`, `updated_at`.
+- **`prompt_versions`**: `id`, `template_id` (`FK prompt_templates.id`), `version_number`, `system_instructions`, `template_body`, `variables_json`, `change_note`, `created_at`.
+- **`prompt_chains`**: `id`, `slug` (`UNIQUE`), `name`, `description`, `stages_json`, `variables_json`, `require_stage_approval`, `is_builtin`, `created_at`, `updated_at`.
+- **`prompt_chain_runs`**: `id`, `chain_id` (`FK prompt_chains.id`), `project_id`, `status`, `current_stage_index`, `variables_values_json`, `stage_outputs_json`, `approved_by_human`, `reviewer_name`, `created_at`, `updated_at`.
+- **`prompt_usage_logs`**: `id`, `template_id`, `chain_id`, `project_id`, `action`, `target_model`, `variables_values_json`, `rendered_prompt`, `evaluation_score`, `notes`, `created_at`.
+
+---
+
+## 6. Migrations, Backups & Recovery
 
 - **Additive Migrations (`database/session.py`):** `init_db()` runs `CREATE TABLE IF NOT EXISTS` followed by `_ensure_additive_columns()` (`PRAGMA table_info` + `ALTER TABLE ADD COLUMN`) so existing SQLite databases upgrade non-destructively.
 - **Online Backups (`database/backup.py`):** `create_sqlite_backup()` uses Python's `sqlite3.Connection.backup()` API and verifies `PRAGMA integrity_check == 'ok'` before returning. `restore_sqlite_backup()` validates integrity prior to atomic restoration.

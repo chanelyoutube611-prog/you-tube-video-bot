@@ -20,7 +20,10 @@ def export_colab_batch_notebook(
     manifest_items: list[str] | None = None,
 ) -> dict[str, Any]:
     """Generate a self-contained `.ipynb` notebook bundle for optional user-triggered
-    Google Colab GPU execution (never assumes Colab is an always-on headless server).
+    Google Colab GPU execution with runtime hardware detection, SHA-256 checkpointing,
+    retries, and a downloadable `colab_results_bundle.json` return payload.
+
+    Never assumes 96 GB GPU availability is permanent or guaranteed.
     """
     import json
 
@@ -41,8 +44,8 @@ def export_colab_batch_notebook(
                 "metadata": {},
                 "source": [
                     "# AI Video Studio — Optional Google Colab GPU Batch Runner\n",
-                    "Run this notebook interactively under your Google AI Pro account only for heavy GPU batches. ",
-                    "Check your Colab compute unit balance before selecting high-VRAM GPUs.\n",
+                    "**Interactive Authorization Notice:** Google Colab is an interactive browser session, **not** an always-on server, and a 96 GB GPU is **never guaranteed**. ",
+                    "Sign in interactively with your Google AI Pro account, verify assigned GPU VRAM below before starting heavy batches, and download `colab_results_bundle.json` at the end to import results back into AI Video Studio (`POST /api/resources/colab-import`).\n",
                 ],
             },
             {
@@ -51,7 +54,27 @@ def export_colab_batch_notebook(
                 "metadata": {},
                 "outputs": [],
                 "source": [
-                    "!nvidia-smi\n",
+                    "# 1. Detect actual assigned Colab hardware (never assume 96 GB VRAM)\n",
+                    "import os, shutil, subprocess\n",
+                    "gpu_info = {'cuda_available': False, 'device_name': 'CPU_ONLY', 'vram_gb': 0.0}\n",
+                    "try:\n",
+                    "    import torch\n",
+                    "    if torch.cuda.is_available():\n",
+                    "        props = torch.cuda.get_device_properties(0)\n",
+                    "        gpu_info = {'cuda_available': True, 'device_name': props.name, 'vram_gb': round(props.total_memory / (1024**3), 2)}\n",
+                    "except Exception as exc:\n",
+                    "    gpu_info['probe_note'] = str(exc)\n",
+                    "disk_free_gb = round(shutil.disk_usage('.').free / (1024**3), 2)\n",
+                    "print('Detected Runtime Hardware:', gpu_info, 'Free Disk GB:', disk_free_gb)\n",
+                ],
+            },
+            {
+                "cell_type": "code",
+                "execution_count": None,
+                "metadata": {},
+                "outputs": [],
+                "source": [
+                    "# 2. Install batch dependencies\n",
                     "!pip install -q faster-whisper scenedetect[opencv]\n",
                 ],
             },
@@ -61,9 +84,44 @@ def export_colab_batch_notebook(
                 "metadata": {},
                 "outputs": [],
                 "source": [
-                    "import json\n",
+                    "# 3. Resumable batch runner with checkpointing and retries\n",
+                    "import hashlib, json, pathlib, time\n",
+                    "from datetime import datetime, timezone\n",
+                    "from faster_whisper import WhisperModel\n",
+                    "from scenedetect import ContentDetector, SceneManager, open_video\n\n",
+                    f"TASK_TYPE = {json.dumps(task_type)}\n",
                     f"BATCH_ITEMS = {json.dumps(items_list)}\n",
-                    "print('Ready to process user-uploaded batch items:', BATCH_ITEMS)\n",
+                    "CHECKPOINT_FILE = pathlib.Path('colab_batch_checkpoint.json')\n",
+                    "checkpoint = json.loads(CHECKPOINT_FILE.read_text()) if CHECKPOINT_FILE.exists() else {'completed': {}}\n",
+                    "device = 'cuda' if gpu_info['cuda_available'] else 'cpu'\n",
+                    "compute_type = 'float16' if gpu_info['cuda_available'] else 'int8'\n",
+                    "model_name = 'large-v3' if gpu_info['vram_gb'] >= 12 else ('medium' if gpu_info['cuda_available'] else 'base')\n",
+                    "whisper_model = WhisperModel(model_name, device=device, compute_type=compute_type)\n\n",
+                    "for item in BATCH_ITEMS:\n",
+                    "    p = pathlib.Path(item)\n",
+                    "    if not p.exists():\n",
+                    "        print('Skipping missing upload:', item)\n",
+                    "        continue\n",
+                    "    sha = hashlib.sha256(p.read_bytes()).hexdigest()\n",
+                    "    if sha in checkpoint['completed']:\n",
+                    "        print('Already checkpointed:', item)\n",
+                    "        continue\n",
+                    "    for attempt in range(3):\n",
+                    "        try:\n",
+                    "            segs, info = whisper_model.transcribe(str(p), vad_filter=True)\n",
+                    "            seg_list = [{'start': round(s.start, 3), 'end': round(s.end, 3), 'text': s.text.strip()} for s in segs if s.text.strip()]\n",
+                    "            vid = open_video(str(p))\n",
+                    "            sm = SceneManager(); sm.add_detector(ContentDetector(threshold=27.0)); sm.detect_scenes(vid)\n",
+                    "            scenes = [{'scene_index': i+1, 'start_seconds': round(a.seconds,3), 'end_seconds': round(b.seconds,3), 'duration_seconds': round(b.seconds-a.seconds,3)} for i,(a,b) in enumerate(sm.get_scene_list(start_in_scene=True))]\n",
+                    "            checkpoint['completed'][sha] = {'source_file': p.name, 'source_hash': sha, 'language': info.language, 'segments': seg_list, 'scenes': scenes}\n",
+                    "            CHECKPOINT_FILE.write_text(json.dumps(checkpoint, indent=2))\n",
+                    "            break\n",
+                    "        except Exception as err:\n",
+                    "            if attempt == 2: raise\n",
+                    "            time.sleep(2 ** attempt)\n\n",
+                    "bundle = {'schema': 'ai_video_studio_colab_bundle_v1', 'task_type': TASK_TYPE, 'generated_at': datetime.now(timezone.utc).isoformat(), 'hardware': gpu_info, 'model_used': model_name, 'items': list(checkpoint['completed'].values())}\n",
+                    "pathlib.Path('colab_results_bundle.json').write_text(json.dumps(bundle, indent=2))\n",
+                    "print('Saved colab_results_bundle.json with', len(bundle['items']), 'processed item(s).')\n",
                 ],
             },
         ],
@@ -74,6 +132,70 @@ def export_colab_batch_notebook(
         "task_type": task_type,
         "item_count": len(items_list),
         "execution_mode": "user_triggered_interactive_colab",
+        "supports_hardware_detection": True,
+        "supports_resumable_checkpoints": True,
+        "return_bundle_filename": "colab_results_bundle.json",
+    }
+
+
+def import_colab_results_bundle(
+    db: Any,
+    bundle: dict[str, Any],
+    *,
+    project_id: int | None = None,
+) -> dict[str, Any]:
+    """Validate and ingest a returned `colab_results_bundle.json` back into local SQLite."""
+    import hashlib
+    import json
+
+    from database.models import ReferenceAnalysisRecord
+    from voice.whisper_manager import validate_subtitle_timestamps
+
+    if bundle.get("schema") != "ai_video_studio_colab_bundle_v1":
+        raise ValueError("Unsupported Colab bundle schema. Expected 'ai_video_studio_colab_bundle_v1'.")
+
+    raw_items = bundle.get("items")
+    if not isinstance(raw_items, list):
+        raise ValueError("Colab results bundle 'items' must be a list.")
+
+    hw = bundle.get("hardware") or {}
+    imported_ids: list[int] = []
+    for item in raw_items:
+        src_name = str(item.get("source_file") or "colab_batch_item.mp4")
+        src_hash = str(item.get("source_hash") or hashlib.sha256(src_name.encode("utf-8")).hexdigest())
+        segments = list(item.get("segments") or [])
+        ts_check = validate_subtitle_timestamps(segments)
+        if not ts_check["valid"]:
+            raise ValueError(f"Invalid subtitle timestamps in '{src_name}': {'; '.join(ts_check['errors'])}")
+        scenes = list(item.get("scenes") or [])
+        transcript_text = " ".join(str(s.get("text") or "").strip() for s in segments).strip()
+
+        rec = ReferenceAnalysisRecord(
+            project_id=project_id,
+            source=f"colab://{src_name}",
+            platform="colab_batch_import",
+            source_hash=src_hash,
+            mode="detailed",
+            access_method="user_colab_gpu_return_bundle",
+            metadata_json=json.dumps({"hardware": hw, "model_used": bundle.get("model_used", "")}),
+            scenes_json=json.dumps(scenes),
+            pacing_json=json.dumps({"scene_count": len(scenes), "segment_count": len(segments)}),
+            techniques_json=json.dumps([]),
+            transcript_text=transcript_text,
+            evidence_types_json=json.dumps(["colab_whisper_transcript", "colab_pyscenedetect"]),
+            confidence="high" if segments else "medium",
+            recipe_json=json.dumps({"imported_from_colab": True}),
+            limitations_json=json.dumps(["Processed interactively in Google Colab and imported locally."]),
+        )
+        db.add(rec)
+        db.flush()
+        imported_ids.append(rec.id)
+
+    db.commit()
+    return {
+        "imported_count": len(imported_ids),
+        "reference_analysis_ids": imported_ids,
+        "detected_colab_hardware": hw,
     }
 
 

@@ -10,7 +10,7 @@ import os
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -25,7 +25,7 @@ class Settings(BaseSettings):
 
     # Application
     app_name: str = "AI Video Studio"
-    app_version: str = "0.1.0"
+    app_version: str = "1.1.0"
     app_env: str = "development"
     app_host: str = "127.0.0.1"
     app_port: int = 8000
@@ -75,6 +75,29 @@ class Settings(BaseSettings):
             )
         return False
 
+    @model_validator(mode="after")
+    def _derive_storage_paths_from_data_root(self) -> Settings:
+        """Re-anchor default storage subdirectories whenever `data_root` is overridden."""
+        sub_map = {
+            "media_sources_dir": ("media-sources",),
+            "recordings_dir": ("recordings",),
+            "renders_dir": ("renders",),
+            "temp_dir": ("temp",),
+            "models_dir": ("models",),
+            "db_path": ("db", "ai_video_studio.db"),
+            "hf_home": ("models", "huggingface"),
+            "whisper_model_dir": ("models", "whisper"),
+            "tts_model_dir": ("models", "tts"),
+        }
+        norm_root = str(self.data_root).replace("\\", "/").rstrip("/")
+        if "data_root" in self.model_fields_set or norm_root.lower() != "d:/ai-video-studio-data":
+            for attr, parts in sub_map.items():
+                current_norm = str(getattr(self, attr)).replace("\\", "/")
+                default_norm = f"d:/ai-video-studio-data/{'/'.join(parts)}"
+                if attr not in self.model_fields_set or current_norm.lower() == default_norm:
+                    setattr(self, attr, self.data_root.joinpath(*parts))
+        return self
+
     def ensure_storage_dirs(self) -> dict[str, str]:
         """Create required private storage directories outside Git and set cache env vars."""
         dirs = {
@@ -114,9 +137,22 @@ class Settings(BaseSettings):
                     except OSError:
                         continue
                 if reg_parts:
-                    existing = os.environ.get("PATH", "")
-                    os.environ["PATH"] = os.pathsep.join([existing, *reg_parts])
-            except Exception:
+                    seen: set[str] = set()
+                    merged: list[str] = []
+                    raw_entries = [
+                        *os.environ.get("PATH", "").split(os.pathsep),
+                        *(p for block in reg_parts for p in block.split(os.pathsep)),
+                    ]
+                    for entry in raw_entries:
+                        cleaned = entry.strip()
+                        if not cleaned:
+                            continue
+                        norm = os.path.normcase(cleaned)
+                        if norm not in seen:
+                            seen.add(norm)
+                            merged.append(cleaned)
+                    os.environ["PATH"] = os.pathsep.join(merged)
+            except OSError:
                 pass
 
         return {k: str(v) for k, v in dirs.items()}

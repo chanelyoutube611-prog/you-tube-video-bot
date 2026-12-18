@@ -703,6 +703,10 @@ class CloudSyncQueueRequest(BaseModel):
     )
     project_id: int | None = None
     user_approved: bool = False
+    conflict_policy: str = Field(
+        default="keep_both",
+        pattern="^(skip|keep_both|overwrite_remote|prefer_newer)$",
+    )
 
 
 class CloudSyncRestoreRequest(BaseModel):
@@ -717,6 +721,9 @@ class CloudSyncRecordOut(BaseModel):
     category: str
     local_path: str
     remote_path: str
+    remote_file_id: str = ""
+    conflict_policy: str = "keep_both"
+    conflict_resolution: str = "none"
     sha256: str
     bytes_total: int
     bytes_transferred: int
@@ -731,3 +738,218 @@ class CloudSyncRecordOut(BaseModel):
 
 class SqliteRestoreRequest(BaseModel):
     backup_path: str = Field(min_length=1, max_length=1024)
+
+
+# ---------------------------------------------------------------------------
+# v1.1 Schemas: OAuth, YouTube Data API, Whisper Manager, Colab Import, Transfer & Prompt Studio
+# ---------------------------------------------------------------------------
+
+
+class OAuthStartRequest(BaseModel):
+    redirect_uri: str = Field(default="http://127.0.0.1:8765/callback", max_length=512)
+    include_upload_scope: bool = False
+
+
+class OAuthCallbackRequest(BaseModel):
+    code: str = Field(min_length=1, max_length=2048)
+    state: str = Field(min_length=1, max_length=512)
+
+
+class YouTubeAnalyticsSyncRequest(BaseModel):
+    project_id: int | None = None
+    start_date: str = Field(default="2026-01-01", max_length=16)
+    end_date: str = Field(default="2026-12-31", max_length=16)
+
+
+class YouTubeHistoricalImportRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    snapshots: list[dict[str, Any]] = Field(min_length=1)
+    provenance_note: str = Field(
+        default="Real timestamped YouTube historical snapshots", max_length=2000
+    )
+
+
+class WhisperTranscribeRequest(BaseModel):
+    media_path: str = Field(min_length=1, max_length=1024)
+    model_size: str = Field(default="base", pattern="^(tiny|base|small|medium)$")
+    language: str | None = Field(default=None, max_length=16)
+    fallback_script_text: str = Field(default="", max_length=30000)
+
+
+class ColabImportRequest(BaseModel):
+    project_id: int | None = None
+    bundle: dict[str, Any]
+
+
+class ReferenceTransferTextImportRequest(BaseModel):
+    filename: str = Field(min_length=1, max_length=255)
+    content: str = Field(min_length=1, max_length=2_000_000)
+    sanitize_pii: bool = True
+
+
+class PromptTemplateCreateRequest(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    category: str = Field(min_length=1, max_length=80)
+    description: str = Field(default="", max_length=2000)
+    system_instructions: str = Field(default="", max_length=10000)
+    template_body: str = Field(min_length=1, max_length=25000)
+    default_values: dict[str, Any] = Field(default_factory=dict)
+    tags: list[str] = Field(default_factory=list)
+    is_favourite: bool = False
+    change_note: str = Field(default="Created template", max_length=255)
+
+
+class PromptTemplateUpdateRequest(BaseModel):
+    title: str | None = Field(default=None, max_length=200)
+    category: str | None = Field(default=None, max_length=80)
+    description: str | None = Field(default=None, max_length=2000)
+    system_instructions: str | None = Field(default=None, max_length=10000)
+    template_body: str | None = Field(default=None, max_length=25000)
+    default_values: dict[str, Any] | None = None
+    tags: list[str] | None = None
+    is_favourite: bool | None = None
+    change_note: str = Field(default="Manual update", max_length=255)
+
+
+class PromptTemplateOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    slug: str
+    title: str
+    category: str
+    description: str
+    system_instructions: str
+    template_body: str
+    variables_json: str
+    default_values_json: str
+    tags_json: str
+    target_models_json: str
+    is_favourite: bool
+    is_builtin: bool
+    current_version: int
+    quality_score: float
+    usage_count: int
+    created_at: datetime
+    updated_at: datetime
+
+
+class PromptVersionOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    template_id: int
+    version_number: int
+    system_instructions: str
+    template_body: str
+    variables_json: str
+    change_note: str
+    created_at: datetime
+
+
+class PromptPreviewRequest(BaseModel):
+    template_body: str = Field(min_length=1, max_length=25000)
+    system_instructions: str = Field(default="", max_length=10000)
+    values: dict[str, Any] = Field(default_factory=dict)
+    use_standard_defaults: bool = True
+
+
+class PromptTestRequest(BaseModel):
+    template_id: int | None = None
+    project_id: int | None = None
+    template_body: str = Field(min_length=1, max_length=25000)
+    system_instructions: str = Field(default="", max_length=10000)
+    values: dict[str, Any] = Field(default_factory=dict)
+    target_model: str = Field(
+        default="antigravity", pattern="^(antigravity|claude|codex|gemini|local)$"
+    )
+
+
+class PromptCompareRequest(BaseModel):
+    prompt_a_title: str = Field(default="Variant A", max_length=200)
+    prompt_a_body: str = Field(min_length=1, max_length=25000)
+    prompt_a_system: str = Field(default="", max_length=10000)
+    prompt_b_title: str = Field(default="Variant B", max_length=200)
+    prompt_b_body: str = Field(min_length=1, max_length=25000)
+    prompt_b_system: str = Field(default="", max_length=10000)
+    values: dict[str, Any] = Field(default_factory=dict)
+
+
+class PromptModelExportRequest(BaseModel):
+    title: str = Field(default="Studio Prompt", max_length=200)
+    template_body: str = Field(min_length=1, max_length=25000)
+    system_instructions: str = Field(default="", max_length=10000)
+    values: dict[str, Any] = Field(default_factory=dict)
+    target_model: str = Field(
+        default="antigravity", pattern="^(antigravity|claude|codex|gemini|local)$"
+    )
+
+
+class AgentInstructionGenerateRequest(BaseModel):
+    agent_name: str = Field(min_length=1, max_length=120)
+    role_summary: str = Field(min_length=1, max_length=500)
+    primary_tasks: list[str] = Field(default_factory=list)
+    target_platform: str = Field(
+        default="antigravity", pattern="^(antigravity|claude|codex|gemini|local)$"
+    )
+    variables: dict[str, Any] = Field(default_factory=dict)
+
+
+class PromptChainOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    slug: str
+    name: str
+    description: str
+    stages_json: str
+    variables_json: str
+    require_stage_approval: bool
+    is_builtin: bool
+    created_at: datetime
+    updated_at: datetime
+
+
+class PromptChainRunCreateRequest(BaseModel):
+    chain_id: int
+    project_id: int | None = None
+    variables: dict[str, Any] = Field(default_factory=dict)
+
+
+class PromptChainStageUpdateRequest(BaseModel):
+    edited_output: str | None = Field(default=None, max_length=30000)
+    approve_stage: bool = False
+    reviewer_name: str = Field(default="", max_length=120)
+    notes: str = Field(default="", max_length=2000)
+
+
+class PromptChainRunOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    chain_id: int
+    project_id: int | None
+    status: str
+    current_stage_index: int
+    variables_values_json: str
+    stage_outputs_json: str
+    approved_by_human: bool
+    reviewer_name: str
+    created_at: datetime
+    updated_at: datetime
+
+
+class PromptUsageLogOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    template_id: int | None
+    chain_id: int | None
+    project_id: int | None
+    action: str
+    target_model: str
+    variables_values_json: str
+    rendered_prompt: str
+    evaluation_score: float
+    notes: str
+    created_at: datetime

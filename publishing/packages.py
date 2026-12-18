@@ -19,17 +19,18 @@ def inspect_youtube_oauth_status(data_root: Path) -> dict[str, Any]:
 
     Never reads or prints client secrets or tokens.
     """
-    oauth_dir = data_root / "config"
-    client_secret_file = oauth_dir / "youtube_client_secret.json"
-    token_file = oauth_dir / "youtube_token.json"
+    from config.oauth import get_oauth_status
 
-    has_secret = client_secret_file.is_file() and client_secret_file.stat().st_size > 20
-    has_token = token_file.is_file() and token_file.stat().st_size > 20
+    oauth = get_oauth_status(data_root, "youtube")
+    has_secret = bool(oauth["client_secret_present"])
+    has_token = bool(oauth["token_present"])
 
     return {
         "oauth_client_secret_present": has_secret,
         "oauth_token_present": has_token,
-        "expected_client_secret_path": str(client_secret_file),
+        "authorized": bool(oauth["authorized"]),
+        "granted_scopes": oauth["granted_scopes"],
+        "expected_client_secret_path": oauth["expected_client_secret_path"],
         "auto_publish_allowed": False,
         "note": (
             "OAuth credentials detected locally (still gated by mandatory human approval per video)."

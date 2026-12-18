@@ -23,6 +23,7 @@ import {
   ThumbnailStudioPage,
   VideoProductionPage,
 } from "./pages/ProductionPages";
+import { PromptStudioPage } from "./pages/PromptStudioPage";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -309,6 +310,13 @@ export default function App() {
                   activeProjectId={activeProjectId}
                   onRefresh={refreshAll}
                   notify={notify}
+                />
+              )}
+              {activePage === "prompt-studio" && (
+                <PromptStudioPage
+                  activeProjectId={activeProjectId}
+                  notify={notify}
+                  onRefreshStudio={refreshAll}
                 />
               )}
               {activePage === "assets" && (

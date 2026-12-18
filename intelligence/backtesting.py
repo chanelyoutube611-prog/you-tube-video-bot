@@ -22,7 +22,6 @@ from __future__ import annotations
 
 import csv
 import io
-import json
 import math
 import random
 from dataclasses import asdict, dataclass
@@ -224,7 +223,7 @@ def generate_synthetic_benchmark_dataset(
     for verifying and demonstrating the walk-forward backtesting engine when real archived
     snapshots have not yet been imported.
     """
-    rng = random.Random(seed)
+    rng = random.Random(seed)  # noqa: S311
     niche_specs = [
         ("Engineering Disasters", 32.0, 88.0, 1.45),
         ("Local AI Workflows", 38.0, 92.0, 1.55),
@@ -500,7 +499,7 @@ def run_historical_backtest(
             ]
             folds.append((strict_train, test_slice))
 
-    rng = random.Random(random_seed)
+    rng = random.Random(random_seed)  # noqa: S311
     all_test_rows: list[HistoricalSnapshotRow] = []
     radar_scores_all: list[float] = []
     simple_scores_all: list[float] = []

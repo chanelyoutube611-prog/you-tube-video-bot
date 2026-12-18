@@ -1,0 +1,79 @@
+name: Release Packaging
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  package-windows-release:
+    name: Test, Build Frontend & Package Release Archive
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Node.js LTS
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install FFmpeg
+        shell: pwsh
+        run: choco install ffmpeg -y --no-progress
+
+      - name: Sync global skill fixture & run verification tests
+        shell: pwsh
+        env:
+          DATA_ROOT: ${{ runner.temp }}/ai-video-studio-release-data
+        run: |
+          $dst = Join-Path $HOME ".gemini\config\skills\video-reference-analyzer"
+          New-Item -ItemType Directory -Path (Split-Path $dst) -Force | Out-Null
+          Copy-Item -Path ".\.agents\skills\video-reference-analyzer" -Destination $dst -Recurse -Force
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+          ruff check .
+          pytest -q
+          Set-Location frontend
+          npm ci
+          npm test
+          npm run build
+          Set-Location ..
+
+      - name: Assemble clean release ZIP & SHA256SUMS.txt
+        shell: pwsh
+        run: |
+          $ver = if ("${{ github.ref_name }}" -like "v*") { "${{ github.ref_name }}" } else { "v1.1.0" }
+          $stage = Join-Path $env:RUNNER_TEMP "release-stage\ai-video-studio"
+          New-Item -ItemType Directory -Path $stage -Force | Out-Null
+          $exclude = @(".git", ".venv", "node_modules", ".pytest_cache", ".ruff_cache", ".env", "start-studio.cmd")
+          Get-ChildItem -Path . -Force | Where-Object { $exclude -notcontains $_.Name } | ForEach-Object {
+              Copy-Item -Path $_.FullName -Destination $stage -Recurse -Force
+          }
+          $stageNodeModules = Join-Path $stage "frontend\node_modules"
+          if (Test-Path $stageNodeModules) { Remove-Item $stageNodeModules -Recurse -Force }
+          $outDir = Join-Path $env:RUNNER_TEMP "release-artifacts"
+          New-Item -ItemType Directory -Path $outDir -Force | Out-Null
+          $zipPath = Join-Path $outDir "ai-video-studio-windows-$ver.zip"
+          Compress-Archive -Path $stage -DestinationPath $zipPath -Force
+          $hash = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash.ToLower()
+          "$hash  $(Split-Path $zipPath -Leaf)" | Set-Content -Path (Join-Path $outDir "SHA256SUMS.txt") -Encoding UTF8
+
+      - name: Upload GitHub Release assets
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            ${{ runner.temp }}/release-artifacts/*.zip
+            ${{ runner.temp }}/release-artifacts/SHA256SUMS.txt
+          generate_release_notes: true

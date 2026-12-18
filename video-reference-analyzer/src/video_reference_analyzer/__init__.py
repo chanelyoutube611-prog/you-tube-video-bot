@@ -29,11 +29,17 @@ from video_reference_analyzer.pipeline import (
     run_local_reference_pipeline,
     verify_video_export_decode,
 )
+from video_reference_analyzer.transfer import (
+    EXPECTED_TRANSFERRED_RESOURCES,
+    get_transfer_checklist_status,
+    import_transferred_resource,
+)
 
 __all__ = [
     "AccessReport",
     "AnalysisMode",
     "DEFAULT_SKILL_FILES",
+    "EXPECTED_TRANSFERRED_RESOURCES",
     "FrameSet",
     "LocalReferencePipelineResult",
     "MediaMetadata",
@@ -47,6 +53,8 @@ __all__ = [
     "compute_file_sha256",
     "detect_scenes",
     "extract_metadata",
+    "get_transfer_checklist_status",
+    "import_transferred_resource",
     "inspect_source",
     "load_skill_manifest",
     "run_local_reference_pipeline",

@@ -5,7 +5,6 @@ Intel QSV / CPU fallback, job cancellation, temp-file cleanup, and full-decode Q
 
 from __future__ import annotations
 
-import json
 import shutil
 import subprocess
 import textwrap
@@ -515,7 +514,7 @@ def render_timeline_project(
                     "-f",
                     "lavfi",
                     "-i",
-                    f"anullsrc=channel_layout=stereo:sample_rate=44100",
+                    "anullsrc=channel_layout=stereo:sample_rate=44100",
                     "-map",
                     "0:v",
                     "-map",

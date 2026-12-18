@@ -6,18 +6,21 @@ All automated backend, media pipeline, database, security, historical backtestin
 
 | Suite | Exact Command | Passed | Failed | Skipped | Warnings | Status |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: |
-| **Python Pytest Suite** (5 test modules) | `& "D:\ai-video-studio\.venv\Scripts\pytest.exe" -v -rs` | **61** | **0** | **0** | **0** | **PASS** |
+| **Python Pytest Suite** (6 test modules) | `& "D:\ai-video-studio\.venv\Scripts\pytest.exe" -v -rs` | **67** | **0** | **0** | **0** | **PASS** |
+| **Ruff Correctness & Security Lint** | `& "D:\ai-video-studio\.venv\Scripts\ruff.exe" check .` | **0 errors** | **0** | **0** | **0** | **PASS** |
 | **Frontend TypeScript Check** | `& npm.cmd run typecheck` (`tsc --noEmit`) | **PASS** | **0** | **0** | **0** | **PASS** |
 | **Frontend Navigation & Workflow Tests** | `& npm.cmd test` (`node --test tests/navigation.test.mjs`) | **2** | **0** | **0** | **0** | **PASS** |
-| **Frontend Production Bundle Build** | `& npm.cmd run build` (`tsc -b && vite build`) | **35 modules** | **0** | **0** | **0** | **PASS** |
-| **SQLite WAL & Integrity Audit** | `PRAGMA journal_mode; PRAGMA foreign_keys; PRAGMA integrity_check; PRAGMA foreign_key_check;` | **23 tables** (`wal`, `fk=1`, `ok`, `0` violations) | **0** | **0** | **0** | **PASS** |
+| **Frontend Production Bundle Build** | `& npm.cmd run build` (`tsc -b && vite build`) | **36 modules** | **0** | **0** | **0** | **PASS** |
+| **Windows PowerShell Lifecycle Suite** | `install.ps1`, `doctor.ps1`, `backup.ps1`, `restore.ps1`, `update.ps1` (`-Rollback`), `uninstall.ps1` | **16/16 Doctor + Rollback** | **0** | **0** | **0** | **PASS** |
+| **SQLite WAL & Integrity Audit** | `PRAGMA journal_mode; PRAGMA foreign_keys; PRAGMA integrity_check; PRAGMA foreign_key_check;` | **29 tables** (`wal`, `fk=1`, `ok`, `0` violations) | **0** | **0** | **0** | **PASS** |
 
-### Pytest Module Breakdown (61 Parameterized & Integration Tests)
+### Pytest Module Breakdown (67 Parameterized & Integration Tests)
 - `tests/test_environment_and_skill.py` (**40 passed**): 20 core package & module imports, workspace `video-reference-analyzer` manifest integrity, global vs. workspace SHA-256 parity (6/6 files), and 18 `.gitignore` secret/media/DB exclusion checks.
 - `tests/test_backend_and_database.py` (**9 passed**): FastAPI health & governance flags, WAL mode, project & resumable job CRUD, 5 platform/local-path reference boundary checks, JSON EDL schema & asset-rights validation, and mandatory human publish approval gate.
 - `tests/test_milestone1_and_resources.py` (**7 passed**): Environment Doctor endpoint, 9-factor Opportunity Radar SQLite persistence, local `PySceneDetect` + Pillow contact-sheet + SHA-256 cache pipeline, provenance & Fact Checker agent, 200-unit monthly budget warning (80%) & hard-stop (100%) + deduplication cache, private-recording cloud sync guard + verified restore, and zero-PII personal Windows username scan across all tracked docs.
 - `tests/test_full_production_and_backtest.py` (**4 passed**): Full 15-step end-to-end video production & approval pipeline (`16:9` MP4 + `ffprobe` + full-frame decode + `9:16` Short + `1280x720` thumbnail + `.srt` + `/api/media/stream` traversal block + `PublishApprovalGate` `403`→`200`), anti-leakage `walk_forward` & `time_split` historical backtesting against baselines, all 13 logical specialist agent executions, and job cancellation + online SQLite backup/restore + YouTube analytics + Colab `.ipynb` bundle export.
 - `tests/test_media_pipeline.py` (**1 passed**): Synthetic FFmpeg video generation, `ffprobe` stream inspection, and frame extraction.
+- `tests/test_v11_prompt_studio_integrations_and_installer.py` (**6 passed**): Prompt Studio 21-category library, variables, versioning/restore, rubric evaluation, A/B compare, 10-stage human-approved chains, 5 model exports, Agent Instruction Generator & injection-safe JSON import/export; OAuth 2.0 PKCE + token refresh + Google Drive v3 resumable HTTP 308 chunked upload/conflict/restore; YouTube Data API v3 + Analytics v2 sync + real two-horizon historical backtest import + human upload-prep gate; Whisper CPU `int8` resumable `Range` download/cancel & subtitle timestamp validator + Colab return import + 6-file PII-sanitizing transfer importer; additive SQLite migration preservation + PowerShell `install.ps1`, `doctor.ps1`, `backup.ps1`, `restore.ps1`, `update.ps1` (`-Rollback`), and `uninstall.ps1` data-preservation tests; plus `Settings` Windows `PATH` deduplication and `DATA_ROOT` re-anchoring.
 
 ---
 
@@ -42,6 +45,10 @@ Executed against persistent synthetic assets on `D:\ai-video-studio-data\renders
 | **Long-Form Subtitles** | `D:\ai-video-studio-data\renders\verification_suite\verification_720p_16x9.srt` | `173` | Non-empty UTF-8 `.srt` timecoded captions verified |
 | **720×1280 9:16 Vertical Short** | `D:\ai-video-studio-data\renders\verification_suite\verification_short_720x1280.mp4` | `149,177` | `720x1280` (`9:16`), `blur_pad` reframe, `h264` + `aac`, `has_audio=True`, `video_duration=5.0s`, `audio_duration=5.0s`, `av_sync_delta_s=0.0s`, `full_decode_exit_code=0`, `full_decode_ok=True`, `.srt` present |
 | **1280×720 Thumbnail PNG** | `D:\ai-video-studio-data\renders\verification_suite\verification_thumbnail_1280x720.png` | `31,148` | Verified Pillow image dimensions `1280x720`, mode `RGB`, template `high_contrast_split` |
+| **v1.1 720p 16:9 Long-Form Video** | `D:\ai-video-studio-data\renders\v1_1_verification\v11_long_form_1280x720.mp4` | `202,675` | `1280x720` (`16:9`), `has_audio=True`, `duration=8.0s`, `decode_ok=True` |
+| **v1.1 720×1280 9:16 Vertical Short** | `D:\ai-video-studio-data\renders\v1_1_verification\v11_short_720x1280.mp4` | `153,182` | `720x1280` (`9:16`), `blur_pad`, `has_audio=True`, `duration=5.5s`, `decode_ok=True` |
+| **v1.1 Subtitles (.srt / .vtt)** | `D:\ai-video-studio-data\renders\subtitles\v11_long_form_1280x720_1797568910.srt` | — | `.srt` + `.vtt` generated, `timestamps_valid=True` |
+| **v1.1 1280×720 Thumbnail PNG** | `D:\ai-video-studio-data\renders\v1_1_verification\v11_thumbnail_1280x720.png` | `38,217` | Verified Pillow image dimensions `1280x720`, `high_contrast_split` |
 
 ---
 
