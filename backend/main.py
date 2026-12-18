@@ -17,6 +17,7 @@ from typing import Any
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -2490,6 +2491,38 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return list(
             db.scalars(select(PromptUsageLog).order_by(PromptUsageLog.id.desc()).limit(60)).all()
         )
+
+    # ------------------------------------------------------------------
+    # Production Frontend Static Serving (serves built frontend/dist without Vite)
+    # ------------------------------------------------------------------
+    frontend_dist_dir = (Path(__file__).resolve().parents[1] / "frontend" / "dist").resolve()
+    dist_index = frontend_dist_dir / "index.html"
+    if dist_index.is_file():
+        dist_assets = frontend_dist_dir / "assets"
+        if dist_assets.is_dir():
+            app_instance.mount(
+                "/assets",
+                StaticFiles(directory=str(dist_assets)),
+                name="frontend_assets",
+            )
+
+        @app_instance.get("/", include_in_schema=False)
+        def serve_spa_root() -> FileResponse:
+            return FileResponse(dist_index)
+
+        @app_instance.get("/{spa_path:path}", include_in_schema=False)
+        def serve_spa_fallback(spa_path: str) -> FileResponse:
+            first_seg = spa_path.split("/", 1)[0].lower()
+            if first_seg in {"api", "docs", "redoc", "openapi.json"}:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
+            candidate = (frontend_dist_dir / spa_path).resolve()
+            try:
+                candidate.relative_to(frontend_dist_dir)
+                if candidate.is_file():
+                    return FileResponse(candidate)
+            except ValueError:
+                pass
+            return FileResponse(dist_index)
 
     return app_instance
 

@@ -152,16 +152,21 @@ if (-not $SkipPackageInstall) {
         Pop-Location
     }
 
-    # 4. Node frontend dependencies & production build
+    # 4. Node frontend dependencies & production build (skip if production frontend/dist already bundled)
     $frontendDir = Join-Path $RepoRoot "frontend"
-    Push-Location $frontendDir
-    try {
-        & npm.cmd install
-        if ($LASTEXITCODE -ne 0) { throw "npm.cmd install failed." }
-        & npm.cmd run build
-        if ($LASTEXITCODE -ne 0) { throw "Frontend production build failed." }
-    } finally {
-        Pop-Location
+    $distIndex = Join-Path $frontendDir "dist\index.html"
+    if (-not (Test-Path $distIndex)) {
+        Push-Location $frontendDir
+        try {
+            & npm.cmd install
+            if ($LASTEXITCODE -ne 0) { throw "npm.cmd install failed." }
+            & npm.cmd run build
+            if ($LASTEXITCODE -ne 0) { throw "Frontend production build failed." }
+        } finally {
+            Pop-Location
+        }
+    } else {
+        Write-Host "Using bundled production frontend at $distIndex." -ForegroundColor Green
     }
 }
 
@@ -195,16 +200,18 @@ print("Database initialized:", s.db_path, seeded)
     }
 }
 
-# 6. Create convenience launcher (start-studio.cmd) and optional Desktop shortcut
+# 6. Create convenience production launcher (start-studio.cmd) and optional Desktop shortcut
 $launcherPath = Join-Path $RepoRoot "start-studio.cmd"
+$launchPs1 = Join-Path $RepoRoot "scripts\launch-studio.ps1"
 $launcherContent = @"
 @echo off
-title AI Video Studio Launcher
-echo Starting AI Video Studio Backend (http://127.0.0.1:8000) and Frontend (http://127.0.0.1:5173)...
-start "AI Video Studio API" cmd /k "cd /d "$RepoRoot" && "$venvPython" -m uvicorn backend.main:app --host 127.0.0.1 --port 8000"
-start "AI Video Studio UI" cmd /k "cd /d "$RepoRoot\frontend" && npm.cmd run dev"
-timeout /t 3 /nobreak >nul
-start "" "http://127.0.0.1:5173"
+title AI Video Studio
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$launchPs1" -AppRoot "$RepoRoot" -DataRoot "$DataRoot"
+if errorlevel 1 (
+    echo.
+    echo AI Video Studio failed to start. Press any key to close...
+    pause >nul
+)
 "@
 Set-Content -Path $launcherPath -Value $launcherContent -Encoding ASCII
 
@@ -214,9 +221,10 @@ if ($CreateDesktopShortcut) {
         $lnkPath = Join-Path $desktopDir "AI Video Studio.lnk"
         $wsh = New-Object -ComObject WScript.Shell
         $shortcut = $wsh.CreateShortcut($lnkPath)
-        $shortcut.TargetPath = $launcherPath
-        $shortcut.WorkingDirectory = $RepoRoot
-        $shortcut.Description = "Launch AI Video Studio (Local-First YouTube Production Suite)"
+        $shortcut.TargetPath = "powershell.exe"
+        $shortcut.Arguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$launchPs1`" -AppRoot `"$RepoRoot`" -DataRoot `"$DataRoot`""
+        $shortcut.WorkingDirectory = $DataRoot
+        $shortcut.Description = "Launch AI Video Studio (Production Mode)"
         $shortcut.Save()
         Write-Host "Created Desktop shortcut: $lnkPath" -ForegroundColor Green
     }
@@ -228,5 +236,5 @@ if ($LASTEXITCODE -ne 0) {
     throw "Post-install Environment Doctor reported failures."
 }
 
-Write-Host "AI Video Studio installation complete! Launch via start-studio.cmd or open http://127.0.0.1:5173." -ForegroundColor Green
+Write-Host "AI Video Studio installation complete! Launch via start-studio.cmd or open http://127.0.0.1:8000." -ForegroundColor Green
 exit 0

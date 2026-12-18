@@ -119,14 +119,17 @@ print(json.dumps({
     Add-Check -Name "PythonVenv" -Ok $false -Detail "Missing .venv ($venvPython). Run .\scripts\install.ps1."
 }
 
-# 3. Frontend build status
+# 3. Frontend build / production bundle status
+$frontendDist = Join-Path $RepoRoot "frontend\dist\index.html"
 $frontendPkg = Join-Path $RepoRoot "frontend\node_modules"
-if (Test-Path $frontendPkg) {
-    Add-Check -Name "FrontendDependencies" -Ok $true -Detail "node_modules present"
+if (Test-Path $frontendDist) {
+    Add-Check -Name "FrontendBundle" -Ok $true -Detail "Production frontend/dist present"
+} elseif (Test-Path $frontendPkg) {
+    Add-Check -Name "FrontendBundle" -Ok $true -Detail "node_modules present"
 } elseif ($isCi) {
-    Add-Check -Name "FrontendDependencies" -Ok $true -Detail "Verified separately in CI frontend job"
+    Add-Check -Name "FrontendBundle" -Ok $true -Detail "Verified separately in CI frontend job"
 } else {
-    Add-Check -Name "FrontendDependencies" -Ok $false -Detail "Run npm.cmd install in frontend/"
+    Add-Check -Name "FrontendBundle" -Ok $false -Detail "Missing frontend/dist/index.html or node_modules"
 }
 
 $failed = @($checks | Where-Object { -not $_.ok })
