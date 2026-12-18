@@ -14,7 +14,13 @@ The agent will run preflight checks, install/verify dependencies, configure priv
 
 ---
 
-## Option B — Standard Human Installation (No AI Agent Required)
+### Option B — Standard Windows Installer (`AI-Video-Studio-Setup.exe`)
+1. Download `AI-Video-Studio-Setup.exe` from GitHub Releases (or build it locally via `powershell -ExecutionPolicy Bypass -File .\scripts\build-installer.ps1`).
+2. Run `AI-Video-Studio-Setup.exe`:
+   - Installs application code, built `frontend/dist/`, docs, and scripts to `C:\Program Files\AI Video Studio` by default (customizable; prompts for Administrator approval when installing to `Program Files` or installing prerequisites via WinGet).
+   - Stores all private data, SQLite databases, OAuth tokens, recordings, and model caches **outside** the application folder (`D:\ai-video-studio-data` or `%LOCALAPPDATA%\AI Video Studio Data`), preserving them across upgrades and uninstallations.
+
+### Option C — Manual PowerShell Installation from Source
 
 ### 1. System Prerequisites (Windows 10 / 11 64-bit)
 - **Git for Windows** (`2.40+`)

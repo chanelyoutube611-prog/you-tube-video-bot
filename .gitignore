@@ -124,6 +124,8 @@ desktop.ini
 *.swp
 *.swo
 
-# --- Generated Local Launchers & Shortcuts ---
+# --- Generated Local Launchers, Shortcuts & Windows Installers ---
 start-studio.cmd
 *.lnk
+dist-installer/
+*.exe
