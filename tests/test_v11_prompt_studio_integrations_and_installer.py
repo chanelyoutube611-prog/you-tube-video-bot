@@ -946,13 +946,29 @@ def test_additive_sqlite_migration_and_powershell_installer_updater_rollback(
     assert user_recording.is_file()
 
 
-def test_settings_path_deduplication_and_data_root_reanchoring(tmp_path: Path) -> None:
+def test_settings_path_deduplication_and_data_root_reanchoring(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Repeated ensure_storage_dirs() calls must not overflow Windows PATH or keep stale D: paths."""
     custom_root = tmp_path / "custom_data"
     s1 = Settings(data_root=custom_root)
+    assert s1.db_path == custom_root / "db" / "ai_video_studio.db"
+    assert s1.renders_dir == custom_root / "renders"
     s1.ensure_storage_dirs()
     assert s1.db_path == custom_root / "db" / "ai_video_studio.db"
     assert s1.temp_dir == custom_root / "temp"
+
+    # Verify DATA_ROOT environment variable override re-anchors subdirs while preserving explicit DB_PATH
+    env_root = tmp_path / "env_data"
+    explicit_db = tmp_path / "explicit.db"
+    monkeypatch.setenv("DATA_ROOT", str(env_root))
+    s_env = Settings()
+    assert s_env.db_path == env_root / "db" / "ai_video_studio.db"
+    assert s_env.whisper_model_dir == env_root / "models" / "whisper"
+    monkeypatch.setenv("DB_PATH", str(explicit_db))
+    s_explicit = Settings()
+    assert s_explicit.db_path == explicit_db
+    assert s_explicit.temp_dir == env_root / "temp"
 
     path_len_first = len(os.environ.get("PATH", ""))
     for _ in range(10):

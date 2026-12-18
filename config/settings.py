@@ -10,7 +10,7 @@ import os
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -75,28 +75,31 @@ class Settings(BaseSettings):
             )
         return False
 
+    @model_validator(mode="after")
+    def _derive_storage_paths_from_data_root(self) -> Settings:
+        """Re-anchor default storage subdirectories whenever `data_root` is overridden."""
+        sub_map = {
+            "media_sources_dir": ("media-sources",),
+            "recordings_dir": ("recordings",),
+            "renders_dir": ("renders",),
+            "temp_dir": ("temp",),
+            "models_dir": ("models",),
+            "db_path": ("db", "ai_video_studio.db"),
+            "hf_home": ("models", "huggingface"),
+            "whisper_model_dir": ("models", "whisper"),
+            "tts_model_dir": ("models", "tts"),
+        }
+        norm_root = str(self.data_root).replace("\\", "/").rstrip("/")
+        if "data_root" in self.model_fields_set or norm_root.lower() != "d:/ai-video-studio-data":
+            for attr, parts in sub_map.items():
+                current_norm = str(getattr(self, attr)).replace("\\", "/")
+                default_norm = f"d:/ai-video-studio-data/{'/'.join(parts)}"
+                if attr not in self.model_fields_set or current_norm.lower() == default_norm:
+                    setattr(self, attr, self.data_root.joinpath(*parts))
+        return self
+
     def ensure_storage_dirs(self) -> dict[str, str]:
         """Create required private storage directories outside Git and set cache env vars."""
-        # If DATA_ROOT was overridden (e.g. CI or C:-only machine) without overriding
-        # individual subdirectories, re-anchor default D:\ai-video-studio-data paths to data_root.
-        default_root = Path(r"D:\ai-video-studio-data")
-        if self.data_root != default_root:
-            sub_map = {
-                "media_sources_dir": ("media-sources",),
-                "recordings_dir": ("recordings",),
-                "renders_dir": ("renders",),
-                "temp_dir": ("temp",),
-                "models_dir": ("models",),
-                "db_path": ("db", "ai_video_studio.db"),
-                "hf_home": ("models", "huggingface"),
-                "whisper_model_dir": ("models", "whisper"),
-                "tts_model_dir": ("models", "tts"),
-            }
-            for attr, parts in sub_map.items():
-                current = getattr(self, attr)
-                if current == default_root.joinpath(*parts):
-                    setattr(self, attr, self.data_root.joinpath(*parts))
-
         dirs = {
             "data_root": self.data_root,
             "media_sources_dir": self.media_sources_dir,
