@@ -377,9 +377,12 @@ def test_no_personal_windows_username_in_docs() -> None:
     repo_root = Path(__file__).resolve().parents[1]
     docs_dir = repo_root / "docs"
     current_user = Path.home().name
+    ci_generic_users = {"runner", "runneradmin", "root", "ubuntu", "vscode", "codespace"}
     md_files = list(docs_dir.glob("*.md")) + list(repo_root.glob("*.md"))
     for md_file in md_files:
         content = md_file.read_text(encoding="utf-8")
-        if current_user and len(current_user) >= 3:
+        if current_user and len(current_user) >= 3 and current_user.lower() not in ci_generic_users:
             assert current_user not in content, f"Local profile username leaked in {md_file.name}"
-        assert f"C:\\Users\\{current_user}" not in content, f"Absolute user path leaked in {md_file.name}"
+        if current_user:
+            assert f"C:\\Users\\{current_user}" not in content, f"Absolute user path leaked in {md_file.name}"
+            assert f"/home/{current_user}" not in content, f"Absolute home path leaked in {md_file.name}"

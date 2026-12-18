@@ -944,3 +944,19 @@ def test_additive_sqlite_migration_and_powershell_installer_updater_rollback(
     )
     assert bad_purge.returncode != 0
     assert user_recording.is_file()
+
+
+def test_settings_path_deduplication_and_data_root_reanchoring(tmp_path: Path) -> None:
+    """Repeated ensure_storage_dirs() calls must not overflow Windows PATH or keep stale D: paths."""
+    custom_root = tmp_path / "custom_data"
+    s1 = Settings(data_root=custom_root)
+    s1.ensure_storage_dirs()
+    assert s1.db_path == custom_root / "db" / "ai_video_studio.db"
+    assert s1.temp_dir == custom_root / "temp"
+
+    path_len_first = len(os.environ.get("PATH", ""))
+    for _ in range(10):
+        Settings(data_root=custom_root).ensure_storage_dirs()
+    path_len_after = len(os.environ.get("PATH", ""))
+    assert path_len_after == path_len_first
+    assert path_len_after < 20000

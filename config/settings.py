@@ -77,6 +77,26 @@ class Settings(BaseSettings):
 
     def ensure_storage_dirs(self) -> dict[str, str]:
         """Create required private storage directories outside Git and set cache env vars."""
+        # If DATA_ROOT was overridden (e.g. CI or C:-only machine) without overriding
+        # individual subdirectories, re-anchor default D:\ai-video-studio-data paths to data_root.
+        default_root = Path(r"D:\ai-video-studio-data")
+        if self.data_root != default_root:
+            sub_map = {
+                "media_sources_dir": ("media-sources",),
+                "recordings_dir": ("recordings",),
+                "renders_dir": ("renders",),
+                "temp_dir": ("temp",),
+                "models_dir": ("models",),
+                "db_path": ("db", "ai_video_studio.db"),
+                "hf_home": ("models", "huggingface"),
+                "whisper_model_dir": ("models", "whisper"),
+                "tts_model_dir": ("models", "tts"),
+            }
+            for attr, parts in sub_map.items():
+                current = getattr(self, attr)
+                if current == default_root.joinpath(*parts):
+                    setattr(self, attr, self.data_root.joinpath(*parts))
+
         dirs = {
             "data_root": self.data_root,
             "media_sources_dir": self.media_sources_dir,
@@ -114,8 +134,21 @@ class Settings(BaseSettings):
                     except OSError:
                         continue
                 if reg_parts:
-                    existing = os.environ.get("PATH", "")
-                    os.environ["PATH"] = os.pathsep.join([existing, *reg_parts])
+                    seen: set[str] = set()
+                    merged: list[str] = []
+                    raw_entries = [
+                        *os.environ.get("PATH", "").split(os.pathsep),
+                        *(p for block in reg_parts for p in block.split(os.pathsep)),
+                    ]
+                    for entry in raw_entries:
+                        cleaned = entry.strip()
+                        if not cleaned:
+                            continue
+                        norm = os.path.normcase(cleaned)
+                        if norm not in seen:
+                            seen.add(norm)
+                            merged.append(cleaned)
+                    os.environ["PATH"] = os.pathsep.join(merged)
             except OSError:
                 pass
 

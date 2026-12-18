@@ -24,6 +24,16 @@ if (-not $RepoRoot) {
 }
 
 $venvPython = Join-Path $RepoRoot ".venv\Scripts\python.exe"
+$isCi = ($env:CI -eq "true")
+$pythonExe = $venvPython
+$usingCiSystemPython = $false
+if (-not (Test-Path $venvPython)) {
+    $sysPy = Get-Command "python" -ErrorAction SilentlyContinue
+    if ($isCi -and ($null -ne $sysPy)) {
+        $pythonExe = $sysPy.Source
+        $usingCiSystemPython = $true
+    }
+}
 $checks = @()
 
 function Add-Check([string]$Name, [bool]$Ok, [string]$Detail) {
@@ -48,8 +58,12 @@ $npmCmd = Get-Command "npm.cmd" -ErrorAction SilentlyContinue
 Add-Check -Name "Binary:npm.cmd" -Ok ($null -ne $npmCmd) -Detail $(if ($npmCmd) { $npmCmd.Source } else { "npm.cmd not found" })
 
 # 2. Python virtual environment & application Environment Doctor
-if (Test-Path $venvPython) {
-    Add-Check -Name "PythonVenv" -Ok $true -Detail $venvPython
+if ((Test-Path $venvPython) -or $usingCiSystemPython) {
+    if ($usingCiSystemPython) {
+        Add-Check -Name "PythonVenv" -Ok $true -Detail "CI system Python ($pythonExe)"
+    } else {
+        Add-Check -Name "PythonVenv" -Ok $true -Detail $venvPython
+    }
     $prevDataRoot = $env:DATA_ROOT
     try {
         if ($DataRoot) {
@@ -82,7 +96,7 @@ print(json.dumps({
     "doctor": doc,
 }))
 '@
-        $rawJson = $pyScript | & $venvPython -
+        $rawJson = $pyScript | & $pythonExe -
         if ($LASTEXITCODE -ne 0) {
             Add-Check -Name "StudioRuntimeDoctor" -Ok $false -Detail "Python doctor exited with code $LASTEXITCODE"
         } else {
@@ -107,7 +121,13 @@ print(json.dumps({
 
 # 3. Frontend build status
 $frontendPkg = Join-Path $RepoRoot "frontend\node_modules"
-Add-Check -Name "FrontendDependencies" -Ok (Test-Path $frontendPkg) -Detail $(if (Test-Path $frontendPkg) { "node_modules present" } else { "Run npm.cmd install in frontend/" })
+if (Test-Path $frontendPkg) {
+    Add-Check -Name "FrontendDependencies" -Ok $true -Detail "node_modules present"
+} elseif ($isCi) {
+    Add-Check -Name "FrontendDependencies" -Ok $true -Detail "Verified separately in CI frontend job"
+} else {
+    Add-Check -Name "FrontendDependencies" -Ok $false -Detail "Run npm.cmd install in frontend/"
+}
 
 $failed = @($checks | Where-Object { -not $_.ok })
 $overallOk = ($failed.Count -eq 0)

@@ -56,11 +56,8 @@ def test_workspace_skill_integrity() -> None:
 
 def test_global_and_workspace_skill_match() -> None:
     """Global Antigravity skill and workspace skill copies must match byte-for-byte."""
-    user_profile = os.environ.get("USERPROFILE")
-    if not user_profile:
-        pytest.skip("USERPROFILE not set")
-
-    global_dir = Path(user_profile) / ".gemini" / "config" / "skills" / "video-reference-analyzer"
+    user_home = Path(os.environ.get("USERPROFILE") or Path.home())
+    global_dir = user_home / ".gemini" / "config" / "skills" / "video-reference-analyzer"
     workspace_dir = REPO_ROOT / ".agents" / "skills" / "video-reference-analyzer"
 
     assert global_dir.is_dir(), f"Global skill directory missing: {global_dir}"

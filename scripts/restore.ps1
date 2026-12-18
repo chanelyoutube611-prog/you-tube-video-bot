@@ -26,7 +26,12 @@ if (-not $RepoRoot) {
 $resolvedBackup = (Resolve-Path $BackupPath).Path
 $venvPython = Join-Path $RepoRoot ".venv\Scripts\python.exe"
 if (-not (Test-Path $venvPython)) {
-    throw "Python virtual environment not found at $venvPython."
+    $sysPy = Get-Command "python" -ErrorAction SilentlyContinue
+    if (($env:CI -eq "true") -and ($null -ne $sysPy)) {
+        $venvPython = $sysPy.Source
+    } else {
+        throw "Python virtual environment not found at $venvPython."
+    }
 }
 
 $prevDataRoot = $env:DATA_ROOT

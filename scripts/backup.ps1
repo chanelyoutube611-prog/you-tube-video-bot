@@ -26,7 +26,12 @@ if (-not $RepoRoot) {
 
 $venvPython = Join-Path $RepoRoot ".venv\Scripts\python.exe"
 if (-not (Test-Path $venvPython)) {
-    throw "Python virtual environment not found at $venvPython. Run .\scripts\install.ps1 first."
+    $sysPy = Get-Command "python" -ErrorAction SilentlyContinue
+    if (($env:CI -eq "true") -and ($null -ne $sysPy)) {
+        $venvPython = $sysPy.Source
+    } else {
+        throw "Python virtual environment not found at $venvPython. Run .\scripts\install.ps1 first."
+    }
 }
 
 $prevDataRoot = $env:DATA_ROOT
